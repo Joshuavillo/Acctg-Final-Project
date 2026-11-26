@@ -1,0 +1,21 @@
+# TiDB is provisioned separately. This creates only the free API service.
+services:
+  - type: web
+    name: balansync-api
+    runtime: docker
+    plan: free
+    rootDir: BalanSyncApi
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: BALANSYNC_DB_URL
+        sync: false
+      - key: BALANSYNC_DB_USER
+        sync: false
+      - key: BALANSYNC_DB_PASSWORD
+        sync: false
+      - key: BALANSYNC_SCHEMA_MODE
+        value: never
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError

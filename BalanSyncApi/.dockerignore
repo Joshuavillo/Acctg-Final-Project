@@ -1,0 +1,5 @@
+target
+.git
+.env*
+*.sql
+!src/main/resources/schema.sql

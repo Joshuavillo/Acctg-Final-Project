@@ -1,0 +1,9 @@
+BalanSync/run.ps1
+run.ps1
+.env
+BalanSync/target/email-browser/
+BalanSyncApi/target/
+BalanSyncApi/.env
+BalanSync/dist/
+BalanSync/target/package-input/
+*.sql.bak
