@@ -1,6 +1,9 @@
 package com.balansync.api;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,6 +25,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class DatabaseUnavailableTest {
     @Autowired MockMvc mvc;
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void diagnosticIdentifiesTlsFailureWithoutLoggingPrivateDetails(CapturedOutput output) {
+        String privateDetail = "PRIVATE_CONNECTION_SECRET_6e2f68";
+        var failure = new org.springframework.transaction.CannotCreateTransactionException(privateDetail,
+            new java.sql.SQLException(privateDetail, "08S01", 0,
+                new javax.net.ssl.SSLHandshakeException(privateDetail)));
+        var response = new ApiErrors().database(failure);
+        org.junit.jupiter.api.Assertions.assertEquals(503, response.getStatusCode().value());
+        org.junit.jupiter.api.Assertions.assertTrue(output.getAll().contains("SSLHandshakeException"));
+        org.junit.jupiter.api.Assertions.assertFalse(output.getAll().contains(privateDetail));
+        org.junit.jupiter.api.Assertions.assertFalse(response.getBody().toString().contains(privateDetail));
+    }
 
     @Test void loginReportsDatabaseUnavailabilityInsteadOfInvalidCredentials() throws Exception {
         mvc.perform(get("/health")).andExpect(status().isOk());
