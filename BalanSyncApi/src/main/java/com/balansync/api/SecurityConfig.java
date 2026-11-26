@@ -22,6 +22,7 @@ class SecurityConfig {
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .requestCache(c->c.disable()).formLogin(c->c.disable()).httpBasic(c->c.disable()).logout(c->c.disable())
             .authorizeHttpRequests(a->a
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET,"/health").permitAll()
                 .requestMatchers(HttpMethod.POST,"/auth/login","/auth/register","/auth/reset/request","/auth/reset/verify","/auth/reset/finish").permitAll()
                 .anyRequest().authenticated())
