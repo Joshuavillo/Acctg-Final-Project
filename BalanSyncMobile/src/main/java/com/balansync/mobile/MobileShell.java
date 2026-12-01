@@ -1,0 +1,447 @@
+package com.balansync.mobile;
+
+import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.time.format.DateTimeFormatter;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Consumer;
+import java.util.List;
+import java.util.Locale;
+import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.*;
+import javafx.scene.layout.*;
+
+/** Touch-sized online accounting screens, with an explicit read-only demo mode. */
+public final class MobileShell extends BorderPane {
+    private final BookService service;
+    private final DecimalFormat currency = new DecimalFormat("\u20b1#,##0.00", DecimalFormatSymbols.getInstance(Locale.US));
+    private final DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH);
+    private BookSnapshot book;
+    private String journalSearch = "";
+    private int requestVersion;
+    private Runnable backAction;
+
+    public MobileShell(BookService service) {
+        this.service = service;
+        getStyleClass().add("mobile-root");
+        getStylesheets().add(getClass().getResource("mobile.css").toExternalForm());
+        setOnKeyPressed(event -> {
+            if (event.getCode() == javafx.scene.input.KeyCode.ESCAPE && backAction != null) {
+                backAction.run(); event.consume();
+            }
+        });
+        showLogin();
+    }
+
+    private void showLogin() {
+        setTop(null); setBottom(null); backAction = null;
+        Label brand = label("BalanSync", "brand");
+        Label intro = label("Your books, wherever you are.", "muted");
+        var logo = new javafx.scene.image.ImageView(new javafx.scene.image.Image(getClass().getResourceAsStream("balansync.png")));
+        logo.setFitWidth(72); logo.setFitHeight(72); logo.setPreserveRatio(true);
+        VBox welcome = new VBox(8, logo, brand, intro);
+        welcome.setAlignment(Pos.CENTER); welcome.getStyleClass().add("welcome");
+        TextField email = new TextField(); email.setId("mobileEmail"); email.setPromptText("Email address");
+        email.setAccessibleText("Email address or username");
+        email.setPromptText("Email address or username");
+        PasswordField password = new PasswordField(); password.setId("mobilePassword"); password.setPromptText("Password");
+        TextField visible = new TextField(); visible.setId("mobilePasswordVisible");
+        visible.textProperty().bindBidirectional(password.textProperty());
+        ToggleButton reveal = new ToggleButton("Show"); reveal.setId("mobilePasswordToggle");
+        reveal.setAccessibleText("Show password"); reveal.setMinWidth(64);
+        password.visibleProperty().bind(reveal.selectedProperty().not());
+        password.managedProperty().bind(password.visibleProperty());
+        visible.visibleProperty().bind(reveal.selectedProperty()); visible.managedProperty().bind(visible.visibleProperty());
+        reveal.selectedProperty().addListener((o, before, after) -> {
+            reveal.setText(after ? "Hide" : "Show"); reveal.setAccessibleText(after ? "Hide password" : "Show password");
+        });
+        HBox passwordRow = new HBox(8, password, visible, reveal);
+        for (TextField field : List.of(email, password, visible)) { field.setMinWidth(0); HBox.setHgrow(field, Priority.ALWAYS); }
+        Label error = label("", "error"); error.setId("mobileLoginError");
+        error.managedProperty().bind(error.textProperty().isNotEmpty());
+        Button signIn = button(service.isDemo() ? "Sign in to demo" : "Sign in", "mobileSignIn", "primary");
+        signIn.setDefaultButton(true);
+        signIn.setOnAction(event -> {
+            if (email.getText().isBlank() || password.getText().isBlank()) {
+                error.setText("Enter your email or username and password."); return;
+            }
+            error.setText(""); signIn.setDisable(true); signIn.setText("Signing in…");
+            int request = ++requestVersion;
+            service.signIn(email.getText(), password.getText()).whenComplete((snapshot, failure) -> Platform.runLater(() -> {
+                if (request != requestVersion) return;
+                signIn.setDisable(false); signIn.setText(service.isDemo() ? "Sign in to demo" : "Sign in");
+                if (failure != null || snapshot == null) {
+                    error.setText(failure == null ? "The server returned no books." : failureMessage(failure)); return;
+                }
+                password.clear(); book = snapshot; journalSearch = ""; showHome();
+            }));
+        });
+        Button fill = button("Fill demo login", "mobileFillDemo", "secondary");
+        fill.setOnAction(event -> { email.setText(DemoBookService.EMAIL); password.setText(DemoBookService.PASSWORD); error.setText(""); });
+        VBox form = card(label("Welcome back", "section-title"),
+                field("Email or username", email), field("Password", passwordRow), error, signIn);
+        if (service.isDemo()) form.getChildren().addAll(label("Preview only · Sample data", "demo-badge"), fill,
+                label("Demo email: " + DemoBookService.EMAIL + "\nDemo password: " + DemoBookService.PASSWORD, "small"));
+        else {
+            Button register = button("Create account", "mobileRegister", "secondary");
+            register.setOnAction(event -> { ++requestVersion; service.signOut(); showRegister(); });
+            form.getChildren().addAll(register, label("Use the same account as your Windows app. The server may take about a minute to wake up. Internet access is required.", "muted"));
+        }
+        form.setMaxWidth(430);
+        VBox content = new VBox(20, welcome, form); content.setAlignment(Pos.TOP_CENTER);
+        showContent(content);
+    }
+
+    private void showHome() {
+        if (book == null) return;
+        showHeader("Overview"); showNavigation(true);
+        VBox greeting = new VBox(6, label("Good day, " + book.displayName() + "!", "page-title"),
+                label(service.isDemo() ? "A quick look at your sample books." : "A quick look at your saved books.", "muted"));
+        greeting.getStyleClass().add("greeting");
+        GridPane metrics = new GridPane(); metrics.setId("mobileMetrics"); metrics.setHgap(12); metrics.setVgap(12);
+        List<VBox> cards = List.of(metric("Cash balance", money(book.cashBalance())),
+                metric("Journal entries", String.valueOf(book.entries().size())),
+                metric("Total debits", money(book.totalDebits())), metric("Total credits", money(book.totalCredits())));
+        metrics.widthProperty().addListener((o, before, after) -> arrangeMetrics(metrics, cards, after.doubleValue()));
+        arrangeMetrics(metrics, cards, getWidth());
+        Button view = button("View all", "mobileViewEntries", "text-button");
+        view.setOnAction(event -> showJournal());
+        HBox recentHeader = row(label("Recent entries", "section-title"), view);
+        VBox recent = card(recentHeader);
+        book.entries().stream().limit(3).forEach(entry -> recent.getChildren().add(entryRow(entry, false)));
+        if (book.entries().isEmpty()) recent.getChildren().add(label("No journal entries yet.", "muted"));
+        showContent(new VBox(16, greeting, metrics, recent));
+    }
+
+    private void showJournal() {
+        if (book == null) return;
+        showHeader("Journal entries"); showNavigation(false);
+        TextField search = new TextField(journalSearch); search.setId("mobileJournalSearch");
+        search.setPromptText("Search entries or accounts");
+        search.setAccessibleText("Search journal entries"); search.setMinWidth(0);
+        VBox entries = new VBox(10); entries.setId("mobileJournalEntries");
+        Label count = label("", "muted"); count.setId("mobileEntryCount");
+        Runnable filter = () -> {
+            journalSearch = search.getText(); String query = journalSearch.strip().toLowerCase(Locale.ROOT);
+            List<BookSnapshot.Entry> matches = book.entries().stream().filter(entry ->
+                    (entry.number() + " " + entry.description() + " " + entry.debitAccount() + " " + entry.creditAccount())
+                            .toLowerCase(Locale.ROOT).contains(query)).toList();
+            entries.getChildren().clear();
+            matches.forEach(entry -> entries.getChildren().add(entryRow(entry, true)));
+            count.setText(matches.size() + (matches.size() == 1 ? " entry" : " entries"));
+            if (matches.isEmpty()) entries.getChildren().add(card(label("No matching entries", "section-title"),
+                    label("Try a description, entry number, or account name.", "muted")));
+        };
+        search.textProperty().addListener((o, before, after) -> filter.run()); filter.run();
+        VBox content = new VBox(14, label("Your journal", "page-title"), search, count, entries);
+        if (!service.isDemo()) {
+            Button add = button("New journal entry", "mobileNewEntry", "primary");
+            add.setOnAction(event -> showEntryForm(null)); content.getChildren().add(1, add);
+        }
+        showContent(content); backAction = this::showHome;
+    }
+
+    private void showEntry(BookSnapshot.Entry entry, boolean fromJournal) {
+        showHeader("Entry details"); showNavigation(!fromJournal);
+        Button back = button("‹ Back", "mobileEntryBack", "secondary"); back.setMaxWidth(120);
+        back.setOnAction(event -> { if (fromJournal) showJournal(); else showHome(); });
+        Label title = label(entry.description(), "page-title"); title.setId("mobileEntryDescription");
+        VBox details = card(label(entry.number(), "demo-badge"), title,
+                label(entry.date().format(dateFormat), "muted"), new Separator(),
+                label("Amount", "muted"), label(money(entry.amount()), "metric-value"),
+                new Separator(), label("Debit account", "muted"), label(entry.debitAccount(), "section-title"),
+                label("Credit account", "muted"), label(entry.creditAccount(), "section-title"));
+        details.setId("mobileEntryDetails");
+        if (!service.isDemo()) {
+            Button edit = button("Edit entry", "mobileEditEntry", "secondary");
+            edit.setOnAction(event -> showEntryForm(entry));
+            Button delete = button("Delete entry", "mobileDeleteEntry", "secondary");
+            delete.setOnAction(event -> showDelete(entry));
+            details.getChildren().addAll(edit, delete);
+        }
+        showContent(new VBox(16, back, details)); backAction = () -> { if (fromJournal) showJournal(); else showHome(); };
+    }
+
+    private void showHeader(String title) {
+        Label name = label("BalanSync", "header-brand");
+        Button logout = button("Sign out", "mobileSignOut", "text-button");
+        logout.setOnAction(event -> { ++requestVersion; service.signOut(); book = null; journalSearch = ""; showLogin(); });
+        VBox header = new VBox(2, row(name, logout));
+        if (service.isDemo()) header.getChildren().add(label(title + " · Sample data · Read-only", "small"));
+        else {
+            Button refresh = button("Refresh", "mobileRefresh", "text-button");
+            Label status = label(title, "small");
+            refresh.setOnAction(event -> refresh(status, refresh));
+            header.getChildren().add(row(status, refresh));
+        }
+        header.getStyleClass().add("app-header"); setTop(header);
+    }
+
+    private void showNavigation(boolean homeSelected) {
+        Button home = button("Home", "mobileHome", homeSelected ? "nav-selected" : "nav-button");
+        Button journal = button("Journal", "mobileJournal", homeSelected ? "nav-button" : "nav-selected");
+        home.setOnAction(event -> showHome()); journal.setOnAction(event -> showJournal());
+        HBox nav = new HBox(8, home, journal); nav.setId("mobileNavigation"); nav.getStyleClass().add("navigation");
+        if (!service.isDemo()) {
+            Button accounts = button("Books", "mobileAccounts", "nav-button"); accounts.setOnAction(e -> showAccounts());
+            Button reports = button("Reports", "mobileReports", "nav-button"); reports.setOnAction(e -> showReports());
+            nav.getChildren().addAll(accounts, reports);
+        }
+        for (Node node : nav.getChildren()) { Button tab = (Button) node; tab.setMinWidth(0); tab.setPrefWidth(1); HBox.setHgrow(tab, Priority.ALWAYS); }
+        setBottom(nav);
+    }
+
+    private void showContent(VBox content) {
+        backAction = null; ++requestVersion;
+        content.setMinWidth(0); content.setMaxWidth(900); content.setMinHeight(Region.USE_PREF_SIZE);
+        VBox wrapper = new VBox(content); wrapper.setMinWidth(0); wrapper.setAlignment(Pos.TOP_CENTER);
+        wrapper.getStyleClass().add("screen-content");
+        ScrollPane scroll = new ScrollPane(wrapper); scroll.setId("mobileScroll"); scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER); scroll.setMinWidth(0);
+        setCenter(scroll);
+    }
+
+    private void showRegister() {
+        TextField name = input("mobileFullName", "Full name");
+        TextField username = input("mobileUsername", "Username");
+        TextField email = input("mobileRegistrationEmail", "Email address");
+        TextField phone = input("mobilePhone", "Phone (optional)");
+        PasswordField password = new PasswordField(); password.setId("mobileRegistrationPassword");
+        PasswordField confirm = new PasswordField(); confirm.setId("mobilePasswordConfirm");
+        Label status = label("", "error"); status.setId("mobileRegisterStatus");
+        Button create = button("Create account", "mobileCreateAccount", "primary");
+        Button back = button("Back to sign in", "mobileRegistrationBack", "secondary");
+        back.setOnAction(e -> showLogin());
+        create.setOnAction(e -> {
+            if (name.getText().isBlank() || username.getText().isBlank() || !email.getText().matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+                status.setText("Enter your name, username, and a valid email address."); return;
+            }
+            if (password.getText().length() < 8 || password.getText().length() > 256
+                    || !password.getText().matches("(?s).*[A-Za-z].*") || !password.getText().matches("(?s).*\\d.*")
+                    || !password.getText().equals(confirm.getText())) {
+                status.setText("Use 8–256 characters with letters and numbers. Both passwords must match."); return;
+            }
+            perform(service.register(name.getText(), username.getText(), email.getText(), phone.getText(), password.getText()),
+                    status, "Creating account…", unused -> {
+                        password.clear(); confirm.clear(); create.setDisable(true);
+                        status.setText("Account created. Go back and sign in.");
+                    }, false);
+        });
+        VBox content = card(label("Create your account", "page-title"), field("Full name", name),
+                field("Username", username), field("Email", email), field("Phone (optional)", phone),
+                field("Password", password), field("Confirm password", confirm),
+                label("Use letters and numbers, with at least 8 characters.", "muted"), status, create, back);
+        showContent(content); backAction = this::showLogin;
+    }
+
+    private void refresh(Label status, Button trigger) {
+        perform(service.refresh(), status, "Refreshing…", snapshot -> { book = snapshot; showHome(); }, false);
+    }
+
+    private void showEntryForm(BookSnapshot.Entry original) {
+        showHeader(original == null ? "New entry" : "Edit entry"); showNavigation(false);
+        DatePicker date = new DatePicker(original == null ? LocalDate.now() : original.date());
+        date.setId("mobileEntryDate"); date.setEditable(false); date.setMaxWidth(Double.MAX_VALUE);
+        TextField description = input("mobileEntryText", "Description");
+        TextField amount = input("mobileEntryAmount", "0.00");
+        ComboBox<BookSnapshot.Account> debit = new ComboBox<>(), credit = new ComboBox<>();
+        debit.setId("mobileDebitAccount"); credit.setId("mobileCreditAccount");
+        debit.setMaxWidth(Double.MAX_VALUE); credit.setMaxWidth(Double.MAX_VALUE);
+        debit.setMinWidth(0); credit.setMinWidth(0); debit.setPromptText("Choose debit account"); credit.setPromptText("Choose credit account");
+        for (BookSnapshot.Account account : book.accounts()) {
+            if (account.active() || original != null && original.debitAccount().equals(account.name())) debit.getItems().add(account);
+            if (account.active() || original != null && original.creditAccount().equals(account.name())) credit.getItems().add(account);
+        }
+        CheckBox adjustment = new CheckBox("Adjusting entry"); adjustment.setId("mobileAdjustment");
+        if (original != null) {
+            description.setText(original.description()); amount.setText(original.amount().toPlainString());
+            debit.getItems().stream().filter(a -> a.name().equals(original.debitAccount())).findFirst().ifPresent(debit::setValue);
+            credit.getItems().stream().filter(a -> a.name().equals(original.creditAccount())).findFirst().ifPresent(credit::setValue);
+            adjustment.setSelected(original.number().startsWith("AJ-")); adjustment.setDisable(true);
+        }
+        Label status = label("", "error"); status.setId("mobileSaveStatus");
+        Button save = button("Save entry", "mobileSaveEntry", "primary");
+        Button back = button("Back to journal", "mobileFormBack", "secondary"); back.setOnAction(e -> showJournal());
+        save.setOnAction(e -> {
+            BigDecimal value;
+            try {
+                if (!amount.getText().strip().matches("[0-9]{1,16}(\\.[0-9]{1,2})?")) throw new NumberFormatException();
+                value = new BigDecimal(amount.getText().strip());
+                if (value.signum() <= 0) throw new NumberFormatException();
+            } catch (NumberFormatException invalid) { status.setText("Enter a positive amount with up to two decimal places."); return; }
+            if (date.getValue() == null || description.getText().isBlank() || description.getText().length() > 500
+                    || debit.getValue() == null || credit.getValue() == null || debit.getValue().equals(credit.getValue())) {
+                status.setText("Choose a date, add a description (up to 500 characters), and select two different accounts."); return;
+            }
+            BookSnapshot.Entry draft = new BookSnapshot.Entry(original == null ? (adjustment.isSelected() ? "AJ-NEW" : "JE-NEW") : original.number(),
+                    date.getValue(), description.getText().strip(), debit.getValue().name(), credit.getValue().name(), value);
+            perform(service.save(draft, original != null), status, "Saving…", saved -> {
+                List<BookSnapshot.Entry> entries = new ArrayList<>(book.entries());
+                entries.removeIf(item -> item.number().equals(saved.number())); entries.add(0, saved);
+                entries.sort(java.util.Comparator.comparing(BookSnapshot.Entry::date).reversed());
+                book = new BookSnapshot(book.displayName(), entries, book.accounts()); showEntry(saved, true);
+            }, true);
+        });
+        showContent(card(label(original == null ? "Record a transaction" : original.number(), "page-title"),
+                field("Date", date), field("Description", description), field("Amount", amount),
+                field("Debit account", debit), field("Credit account", credit), adjustment, status, save, back));
+        backAction = this::showJournal;
+    }
+
+    private void showDelete(BookSnapshot.Entry entry) {
+        Label status = label("", "error"); status.setId("mobileDeleteStatus");
+        Button confirm = button("Delete this entry", "mobileConfirmDelete", "primary");
+        Button cancel = button("Keep entry", "mobileCancelDelete", "secondary"); cancel.setOnAction(e -> showEntry(entry, true));
+        confirm.setOnAction(e -> perform(service.delete(entry), status, "Deleting…", unused -> {
+            book = new BookSnapshot(book.displayName(), book.entries().stream().filter(item -> !item.number().equals(entry.number())).toList(), book.accounts());
+            showJournal();
+        }, true));
+        showContent(card(label("Delete " + entry.number() + "?", "page-title"), label(entry.description(), "section-title"),
+                label("This permanently removes the transaction from your online books, including on Windows.", "muted"), status, confirm, cancel));
+        backAction = () -> showEntry(entry, true);
+    }
+
+    private void showAccounts() {
+        showHeader("Chart of accounts"); showNavigation(false); selectTab("mobileAccounts");
+        VBox content = new VBox(12, label("Accounts and ledgers", "page-title"));
+        for (BookSnapshot.Account account : book.accounts()) {
+            Button open = button(account + "\n" + account.type() + " · " + (account.active() ? "Active" : "Inactive")
+                    + "\nBalance: " + money(book.normalBalance(account)) + " (" + account.normalBalance() + " normal)", "account-" + account.number(), "secondary");
+            open.setOnAction(e -> showLedger(account)); content.getChildren().add(open);
+        }
+        if (book.accounts().isEmpty()) content.getChildren().add(label("No accounts available. Refresh your books.", "muted"));
+        showContent(content); backAction = this::showHome;
+    }
+
+    private void showLedger(BookSnapshot.Account account) {
+        showHeader("General ledger"); showNavigation(false); selectTab("mobileAccounts");
+        Button back = button("Back to accounts", "mobileLedgerBack", "secondary"); back.setOnAction(e -> showAccounts());
+        VBox content = new VBox(12, back, label(account.toString(), "page-title"),
+                metric("Balance (" + account.normalBalance() + " normal)", money(book.normalBalance(account))));
+        var entries = book.entries().stream().filter(e -> account.name().equals(e.debitAccount()) || account.name().equals(e.creditAccount())).toList();
+        for (BookSnapshot.Entry entry : entries) content.getChildren().add(card(
+                label((account.name().equals(entry.debitAccount()) ? "Debit " : "Credit ") + money(entry.amount()), "section-title"), entryRow(entry, true)));
+        if (entries.isEmpty()) content.getChildren().add(label("No postings for this account.", "muted"));
+        showContent(content); backAction = this::showAccounts;
+    }
+
+    private void showReports() {
+        showHeader("Reports"); showNavigation(false); selectTab("mobileReports");
+        BigDecimal revenue = book.typeBalance("Revenue"), expense = book.typeBalance("Expense"), profit = revenue.subtract(expense);
+        BigDecimal assets = book.typeBalance("Asset"), liabilities = book.typeBalance("Liability"), equity = book.typeBalance("Equity");
+        VBox trial = card(label("Trial balance", "section-title"));
+        BigDecimal debits = BigDecimal.ZERO, credits = BigDecimal.ZERO;
+        for (BookSnapshot.Account account : book.accounts()) {
+            BigDecimal balance = book.debitNet(account.name());
+            if (balance.signum() >= 0) debits = debits.add(balance); else credits = credits.subtract(balance);
+            trial.getChildren().add(label(account.name() + ": " + money(balance.abs()) + (balance.signum() < 0 ? " Cr" : " Dr"), "small"));
+        }
+        trial.getChildren().addAll(label("Debits: " + money(debits), "section-title"), label("Credits: " + money(credits), "section-title"));
+        showContent(new VBox(14, label("Accounting reports", "page-title"),
+                label("All recorded dates · Includes adjusting entries · Refresh for the latest saved records.", "muted"),
+                card(label("Income statement", "section-title"), label("Revenue: " + money(revenue), "muted"),
+                        label("Expenses: " + money(expense), "muted"), label("Net income: " + money(profit), "metric-value")),
+                card(label("Financial position", "section-title"), label("Assets: " + money(assets), "muted"),
+                        label("Liabilities: " + money(liabilities), "muted"), label("Equity before current earnings: " + money(equity), "muted"),
+                        label("Equity including current earnings: " + money(equity.add(profit)), "muted")), trial));
+        backAction = this::showHome;
+    }
+
+    private <T> void perform(CompletionStage<T> operation, Label status, String pending, Consumer<T> success, boolean mutation) {
+        int request = ++requestVersion; status.setText(pending); setDisable(true);
+        operation.whenComplete((result, failure) -> Platform.runLater(() -> {
+            setDisable(false);
+            if (request != requestVersion) return;
+            if (failure == null) { success.accept(result); return; }
+            Throwable cause = unwrap(failure);
+            if (cause instanceof ApiBookService.ApiFailure api && api.expired()) {
+                service.signOut(); book = null; showLogin();
+                ((Label)lookup("#mobileLoginError")).setText(api.getMessage()); return;
+            }
+            if (mutation) {
+                // A lost response does not prove a write failed. Force a refresh before another write.
+                Button reload = button("Refresh saved books", "mobileRecoverWrite", "primary");
+                Label explanation = label(failureMessage(failure) + " Refresh to check whether the change was saved before making another change.", "error");
+                reload.setOnAction(e -> refresh(explanation, reload));
+                setBottom(null); setTop(null);
+                showContent(card(label("Check your saved records", "page-title"), explanation, reload));
+            } else status.setText(failureMessage(failure));
+        }));
+    }
+
+    private static Throwable unwrap(Throwable failure) {
+        while ((failure instanceof java.util.concurrent.CompletionException || failure instanceof java.util.concurrent.ExecutionException) && failure.getCause() != null)
+            failure = failure.getCause();
+        return failure;
+    }
+
+    private static String failureMessage(Throwable failure) {
+        Throwable cause = unwrap(failure);
+        return cause instanceof ApiBookService.ApiFailure || cause instanceof IllegalArgumentException
+                ? cause.getMessage() : "Could not complete the request. Check your connection and try again.";
+    }
+
+    private static TextField input(String id, String prompt) {
+        TextField field = new TextField(); field.setId(id); field.setPromptText(prompt); field.setMinWidth(0); return field;
+    }
+
+    private void selectTab(String id) {
+        for (Node node : ((HBox)getBottom()).getChildren()) {
+            node.getStyleClass().removeAll("nav-selected", "nav-button");
+            node.getStyleClass().add(id.equals(node.getId()) ? "nav-selected" : "nav-button");
+        }
+    }
+
+    private Button entryRow(BookSnapshot.Entry entry, boolean fromJournal) {
+        Label title = label(entry.description(), "entry-title");
+        Label date = label(entry.date().format(dateFormat) + " · " + entry.number(), "small");
+        VBox words = new VBox(4, title, date); words.setMinWidth(0); HBox.setHgrow(words, Priority.ALWAYS);
+        Label amount = label(money(entry.amount()), "entry-amount"); amount.setMinWidth(Region.USE_PREF_SIZE);
+        VBox trailing = new VBox(4, amount, label("›", "muted")); trailing.setAlignment(Pos.CENTER_RIGHT);
+        HBox graphic = new HBox(12, words, trailing); graphic.setAlignment(Pos.CENTER_LEFT);
+        Button button = button("", "entry-" + entry.number(), "entry-row"); button.setGraphic(graphic); button.setMinWidth(0);
+        graphic.prefWidthProperty().bind(button.widthProperty().subtract(24));
+        button.prefHeightProperty().bind(Bindings.createDoubleBinding(
+                () -> Math.max(76, graphic.prefHeight(Math.max(1, button.getWidth() - 24)) + 24), button.widthProperty()));
+        button.setMinHeight(Region.USE_PREF_SIZE);
+        button.setAccessibleText(entry.description() + ", " + money(entry.amount()) + ", " + entry.number());
+        button.setOnAction(event -> showEntry(entry, fromJournal)); return button;
+    }
+
+    private void arrangeMetrics(GridPane grid, List<VBox> cards, double width) {
+        int columns = width >= 560 ? 2 : 1;
+        if (Integer.valueOf(columns).equals(grid.getProperties().put("columns", columns))) return;
+        grid.getColumnConstraints().clear(); grid.getChildren().setAll(cards);
+        for (int i = 0; i < columns; i++) {
+            ColumnConstraints column = new ColumnConstraints(); column.setPercentWidth(100.0 / columns); column.setMinWidth(0);
+            grid.getColumnConstraints().add(column);
+        }
+        for (int i = 0; i < cards.size(); i++) { GridPane.setColumnIndex(cards.get(i), i % columns); GridPane.setRowIndex(cards.get(i), i / columns); }
+    }
+
+    private VBox metric(String title, String value) { return card(label(title, "muted"), label(value, "metric-value")); }
+    private String money(BigDecimal amount) { return currency.format(amount); }
+    private static VBox card(Node... nodes) {
+        VBox box = new VBox(12, nodes); box.setMinWidth(0); box.getStyleClass().add("card"); return box;
+    }
+    private static VBox field(String title, Node input) { return new VBox(7, label(title, "field-label"), input); }
+    private static Label label(String text, String style) {
+        Label label = new Label(text); label.getStyleClass().add(style); label.setWrapText(true);
+        label.setMinWidth(0); label.setMinHeight(Region.USE_PREF_SIZE); return label;
+    }
+    private static Button button(String text, String id, String style) {
+        Button button = new Button(text); button.setId(id); button.getStyleClass().add(style);
+        button.setMaxWidth(Double.MAX_VALUE); button.setWrapText(true); return button;
+    }
+    private static HBox row(Node left, Node right) {
+        Region spacer = new Region(); HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox row = new HBox(8, left, spacer, right); row.setAlignment(Pos.CENTER_LEFT); return row;
+    }
+}
+

@@ -1,0 +1,244 @@
+package com.balansync.mobile;
+
+import static org.junit.jupiter.api.Assertions.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.*;
+import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
+import javafx.scene.layout.*;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+class MobileShellTest {
+    private MobileShell shell;
+
+    @BeforeAll static void startJavaFx() throws Exception {
+        CountDownLatch ready = new CountDownLatch(1);
+        Platform.startup(() -> { Platform.setImplicitExit(false); ready.countDown(); });
+        assertTrue(ready.await(15, TimeUnit.SECONDS));
+    }
+
+    private void onFx(Callable<Void> action) throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            if (shell != null) { shell.applyCss(); shell.layout(); }
+            return action.call();
+        }); Platform.runLater(task); task.get(30, TimeUnit.SECONDS);
+    }
+
+    private void click(String selector) {
+        shell.applyCss(); shell.layout();
+        Button target = (Button) shell.lookup(selector);
+        assertNotNull(target, selector); target.fire();
+        shell.applyCss(); shell.layout();
+    }
+
+    private void layout(int width, int height) {
+        shell.resize(width, height);
+        for (int i = 0; i < 4; i++) { shell.applyCss(); shell.layout(); }
+        ScrollPane scroll = (ScrollPane)shell.lookup("#mobileScroll");
+        assertTrue(scroll.getContent().getLayoutBounds().getWidth() <= scroll.getViewportBounds().getWidth() + 1,
+                "Content must fit width " + width);
+        for (Node node : shell.lookupAll(".label")) {
+            Label label = (Label)node;
+            if (label.isVisible() && label.isManaged())
+                assertTrue(label.getHeight() >= label.prefHeight(label.getWidth()) - 1, "Label height: " + label.getText());
+        }
+    }
+
+    @Test void signInSearchDetailsAndSignOutWorkAcrossScreenSizes() throws Exception {
+        onFx(() -> {
+            shell = new MobileShell(new DemoBookService()); new Scene(shell, 390, 844);
+            for (int width : new int[] {320, 390, 768, 1200}) layout(width, 844);
+            layout(390, 844); snapshot("login-phone.png");
+            click("#mobileSignIn");
+            assertFalse(((Label)shell.lookup("#mobileLoginError")).getText().isBlank());
+            click("#mobileFillDemo");
+            ((ToggleButton)shell.lookup("#mobilePasswordToggle")).fire();
+            TextField visible = (TextField)shell.lookup("#mobilePasswordVisible");
+            assertTrue(visible.isVisible()); assertEquals(DemoBookService.PASSWORD, visible.getText());
+            visible.setText("wrong"); click("#mobileSignIn");
+            return null;
+        });
+        // The API-style completion runs on the JavaFX queue before this next check.
+        onFx(() -> {
+            assertNull(shell.lookup("#mobileNavigation"));
+            assertFalse(((Label)shell.lookup("#mobileLoginError")).getText().isBlank());
+            click("#mobileFillDemo");
+            click("#mobileSignIn");
+            return null;
+        });
+        onFx(() -> {
+            assertNotNull(shell.lookup("#mobileNavigation"));
+            for (int width : new int[] {320, 390, 768, 1200}) {
+                layout(width, 844);
+                GridPane metrics = (GridPane)shell.lookup("#mobileMetrics");
+                assertEquals(width < 768 ? 1 : 2, metrics.getColumnConstraints().size());
+            }
+            layout(1200, 844); snapshot("dashboard-desktop.png");
+            layout(390, 844); snapshot("dashboard-phone.png");
+            click("#mobileJournal"); layout(390, 844);
+            assertEquals("3 entries", ((Label)shell.lookup("#mobileEntryCount")).getText());
+            snapshot("journal-phone.png");
+            ((TextField)shell.lookup("#mobileJournalSearch")).setText("RENT"); layout(390, 844);
+            assertEquals("1 entry", ((Label)shell.lookup("#mobileEntryCount")).getText());
+            click("#entry-JE-00003"); layout(390, 844);
+            assertEquals("Office rent", ((Label)shell.lookup("#mobileEntryDescription")).getText());
+            snapshot("entry-phone.png");
+            click("#mobileEntryBack"); layout(390, 844);
+            assertEquals("RENT", ((TextField)shell.lookup("#mobileJournalSearch")).getText());
+            ((TextField)shell.lookup("#mobileJournalSearch")).setText("no match");
+            assertEquals("0 entries", ((Label)shell.lookup("#mobileEntryCount")).getText());
+            click("#mobileSignOut"); layout(390, 844);
+            assertNull(shell.lookup("#mobileNavigation"));
+            assertTrue(((PasswordField)shell.lookup("#mobilePassword")).getText().isEmpty());
+            return null;
+        });
+    }
+
+    @Test void failedServicesLeaveTheLoginUsable() throws Exception {
+        onFx(() -> {
+            shell = new MobileShell(new BookService() {
+                public CompletionStage<BookSnapshot> signIn(String email, String password) {
+                    return CompletableFuture.failedFuture(new IllegalStateException("Offline"));
+                }
+                public void signOut() { }
+            });
+            new Scene(shell, 390, 844); layout(390, 844);
+            click("#mobileFillDemo"); click("#mobileSignIn");
+            return null;
+        });
+        onFx(() -> {
+            assertFalse(shell.lookup("#mobileSignIn").isDisabled());
+            assertFalse(((Label)shell.lookup("#mobileLoginError")).getText().isBlank());
+            assertNull(shell.lookup("#mobileNavigation"));
+            return null;
+        });
+    }
+
+    private void snapshot(String filename) throws Exception {
+        var image = shell.snapshot(null, null);
+        var buffered = new java.awt.image.BufferedImage((int)image.getWidth(), (int)image.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < buffered.getHeight(); y++) for (int x = 0; x < buffered.getWidth(); x++)
+            buffered.setRGB(x, y, image.getPixelReader().getArgb(x, y));
+        Path directory = Path.of("target", "previews"); Files.createDirectories(directory);
+        javax.imageio.ImageIO.write(buffered, "png", directory.resolve(filename).toFile());
+    }
+
+    private static final class OnlineService implements BookService {
+        BookSnapshot book = new BookSnapshot("Online Tester", java.util.List.of(), java.util.List.of(
+                new BookSnapshot.Account("100", "Cash", "Asset", "Debit", true),
+                new BookSnapshot.Account("400", "Service Revenue", "Revenue", "Credit", true)));
+        CompletableFuture<BookSnapshot.Entry> pendingSave;
+        BookSnapshot.Entry submitted;
+        boolean existing;
+        int saves, refreshes, deletions, registrations;
+        public boolean isDemo() { return false; }
+        public CompletionStage<BookSnapshot> signIn(String email, String password) { return CompletableFuture.completedFuture(book); }
+        public void signOut() { }
+        public CompletionStage<Void> register(String name, String username, String email, String phone, String password) {
+            registrations++; return CompletableFuture.completedFuture(null);
+        }
+        public CompletionStage<BookSnapshot> refresh() { refreshes++; return CompletableFuture.completedFuture(book); }
+        public CompletionStage<BookSnapshot.Entry> save(BookSnapshot.Entry entry, boolean edit) {
+            submitted = entry; existing = edit; saves++; pendingSave = new CompletableFuture<>(); return pendingSave;
+        }
+        public CompletionStage<Void> delete(BookSnapshot.Entry entry) { deletions++; return CompletableFuture.completedFuture(null); }
+    }
+
+    private void signInOnline(OnlineService service) throws Exception {
+        onFx(() -> {
+            shell = new MobileShell(service); new Scene(shell, 390, 844); layout(390, 844);
+            assertNull(shell.lookup("#mobileFillDemo"));
+            ((TextField)shell.lookup("#mobileEmail")).setText("tester");
+            ((PasswordField)shell.lookup("#mobilePassword")).setText("password123");
+            click("#mobileSignIn"); return null;
+        });
+        onFx(() -> { assertNotNull(shell.lookup("#mobileNavigation")); return null; });
+    }
+
+    @SuppressWarnings("unchecked")
+    private void fillEntry() {
+        ((TextField)shell.lookup("#mobileEntryText")).setText("Client payment");
+        ((TextField)shell.lookup("#mobileEntryAmount")).setText("125.75");
+        ((ComboBox<BookSnapshot.Account>)shell.lookup("#mobileDebitAccount")).getSelectionModel().select(0);
+        ((ComboBox<BookSnapshot.Account>)shell.lookup("#mobileCreditAccount")).getSelectionModel().select(1);
+    }
+
+    @Test void onlineScreensSaveEditDeleteAndFitPhoneWidths() throws Exception {
+        OnlineService service = new OnlineService(); signInOnline(service);
+        onFx(() -> {
+            for (String id : java.util.List.of("mobileAccounts", "mobileReports", "mobileJournal")) {
+                ((Button)shell.lookup("#" + id)).fire();
+                for (int width : new int[]{320,390,768}) layout(width,844);
+            }
+            click("#mobileNewEntry");
+            for (int width : new int[]{320,390,768}) layout(width,844);
+            layout(390,844); fillEntry(); snapshot("online-new-entry.png");
+            ((TextField)shell.lookup("#mobileEntryAmount")).setText("12.345");
+            click("#mobileSaveEntry"); assertEquals(0, service.saves);
+            ((TextField)shell.lookup("#mobileEntryAmount")).setText("125.75");
+            click("#mobileSaveEntry");
+            assertEquals(1, service.saves); assertTrue(shell.isDisabled());
+            assertFalse(service.existing); assertEquals(new java.math.BigDecimal("125.75"), service.submitted.amount());
+            service.pendingSave.complete(new BookSnapshot.Entry("JE-00045", service.submitted.date(), service.submitted.description(),
+                    service.submitted.debitAccount(), service.submitted.creditAccount(), service.submitted.amount())); return null;
+        });
+        onFx(() -> {
+            assertFalse(shell.isDisabled()); assertNotNull(shell.lookup("#mobileEntryDetails"));
+            click("#mobileEditEntry"); layout(390,844);
+            ((TextField)shell.lookup("#mobileEntryText")).setText("Corrected description");
+            click("#mobileSaveEntry"); assertTrue(service.existing);
+            service.pendingSave.complete(service.submitted); return null;
+        });
+        onFx(() -> {
+            assertEquals("Corrected description", ((Label)shell.lookup("#mobileEntryDescription")).getText());
+            click("#mobileReports"); layout(390,844); snapshot("online-reports.png");
+            click("#mobileAccounts"); click("#account-100");
+            layout(320,844); assertNotNull(shell.lookup("#entry-JE-00045"));
+            click("#entry-JE-00045");
+            click("#mobileDeleteEntry"); assertEquals(0, service.deletions);
+            click("#mobileConfirmDelete"); return null;
+        });
+        onFx(() -> {
+            assertEquals(1, service.deletions); assertEquals("0 entries", ((Label)shell.lookup("#mobileEntryCount")).getText()); return null;
+        });
+    }
+
+    @Test void uncertainSaveRequiresRefreshBeforeAnotherWrite() throws Exception {
+        OnlineService service = new OnlineService(); signInOnline(service);
+        onFx(() -> {
+            click("#mobileJournal"); click("#mobileNewEntry"); fillEntry();
+            click("#mobileSaveEntry");
+            service.pendingSave.completeExceptionally(new java.io.IOException("Lost response")); return null;
+        });
+        onFx(() -> {
+            assertEquals(1, service.saves); assertNull(shell.lookup("#mobileSaveEntry"));
+            assertNull(shell.lookup("#mobileNavigation")); assertFalse(shell.isDisabled());
+            layout(320,844); click("#mobileRecoverWrite"); return null;
+        });
+        onFx(() -> { assertEquals(1, service.refreshes); assertNotNull(shell.lookup("#mobileNavigation")); return null; });
+    }
+
+    @Test void registrationValidatesPasswordAndConfirmsCreation() throws Exception {
+        OnlineService service = new OnlineService();
+        onFx(() -> {
+            shell = new MobileShell(service); new Scene(shell,390,844);
+            click("#mobileRegister"); layout(320,844);
+            ((TextField)shell.lookup("#mobileFullName")).setText("Tester");
+            ((TextField)shell.lookup("#mobileUsername")).setText("tester");
+            ((TextField)shell.lookup("#mobileRegistrationEmail")).setText("tester@example.com");
+            ((PasswordField)shell.lookup("#mobileRegistrationPassword")).setText("secure123");
+            click("#mobileCreateAccount"); assertEquals(0, service.registrations);
+            ((PasswordField)shell.lookup("#mobilePasswordConfirm")).setText("secure123");
+            click("#mobileCreateAccount"); return null;
+        });
+        onFx(() -> {
+            assertEquals(1, service.registrations); assertTrue(shell.lookup("#mobileCreateAccount").isDisabled());
+            assertTrue(((Label)shell.lookup("#mobileRegisterStatus")).getText().contains("Account created")); return null;
+        });
+    }
+}
+

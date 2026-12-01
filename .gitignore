@@ -7,3 +7,5 @@ BalanSyncApi/.env
 BalanSync/dist/
 BalanSync/target/package-input/
 *.sql.bak
+BalanSyncMobile/target/
+BalanSyncMobile/src/android/
