@@ -78,7 +78,7 @@ class RecoveryEmailSender {
         String text = "Your BalanSync verification code is " + code
                 + ". It expires in 10 minutes. If you did not request this, ignore this email.";
         if (provider.equals("gmail")) {
-            gmail.send(recipient, subject, text);
+            gmail.send(recipient, subject, code);
             return;
         }
         try {

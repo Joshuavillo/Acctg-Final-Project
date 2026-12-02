@@ -20,7 +20,13 @@ class ApiErrors {
     static Failure missing() { return new Failure(404, "The requested record was not found."); }
     @ExceptionHandler(Failure.class)
     ResponseEntity<?> failure(Failure e) { return ResponseEntity.status(e.status).body(Map.of("message", e.getMessage())); }
-    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class, IllegalArgumentException.class})
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<?> validation(MethodArgumentNotValidException e) {
+        String message = e.getBindingResult().getTarget() instanceof Models.ResetRequest
+                ? "Please enter a valid email address." : "Check the supplied values and try again.";
+        return ResponseEntity.badRequest().body(Map.of("message", message));
+    }
+    @ExceptionHandler({HttpMessageNotReadableException.class, IllegalArgumentException.class})
     ResponseEntity<?> invalid(Exception e) { return ResponseEntity.badRequest().body(Map.of("message", "Check the supplied values and try again.")); }
     @ExceptionHandler(DuplicateKeyException.class)
     ResponseEntity<?> duplicate() { return ResponseEntity.status(409).body(Map.of("message", "That username, email, account number or account name is already in use.")); }

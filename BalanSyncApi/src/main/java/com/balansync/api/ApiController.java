@@ -32,7 +32,7 @@ class ApiController {
     @GetMapping("/settings") Map<String,String> settings(Authentication a) { return books.settings(owner(a)); }
     @PutMapping("/settings") void settings(Authentication a,@RequestBody Map<String,String> r) { books.saveSettings(owner(a),r); }
     @PostMapping("/auth/reset/request") Map<String,String> requestReset(@Valid @RequestBody ResetRequest r) {
-        limits.check("reset",r.email());return Map.of("challenge",resets.request(r.email()),"message","If the account exists, a verification email has been sent.");
+        limits.check("reset",r.email());return Map.of("challenge",resets.request(r.email()),"message","A verification email has been sent. Check your inbox and spam folder.");
     }
     @PostMapping("/auth/reset/verify") ResetResult verifyReset(@Valid @RequestBody ResetVerify r) { limits.check("verify",r.challenge());return resets.verify(r); }
     @PostMapping("/auth/reset/finish") void finishReset(@Valid @RequestBody ResetFinish r) { limits.check("finish",r.challenge());resets.finish(r); }

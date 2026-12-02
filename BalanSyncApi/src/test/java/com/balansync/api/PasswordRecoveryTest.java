@@ -70,12 +70,34 @@ class PasswordRecoveryTest {
         postJson("/auth/reset/finish", finish, 400);
     }
 
-    @Test void unknownEmailReceivesGenericResponseWithoutSendingEmail() throws Exception {
-        var response = postJson("/auth/reset/request", Map.of("email", UUID.randomUUID() + "@example.invalid"), 200);
+    @Test void unknownEmailIsRejectedWithoutCreatingChallengeOrSendingEmail() throws Exception {
+        int resetsBefore = db.queryForObject("SELECT COUNT(*) FROM api_password_resets", Integer.class);
+        var response = postJson("/auth/reset/request", Map.of("email", UUID.randomUUID() + "@gmail.com"), 400);
+        assertFalse(response.has("challenge"));
+        assertEquals("No account is registered with that email address.", response.path("message").asText());
+        assertEquals(resetsBefore, db.queryForObject("SELECT COUNT(*) FROM api_password_resets", Integer.class));
+        verifyNoInteractions(mail);
+    }
+
+    @Test void malformedEmailsAreRejectedBeforeSendingOrCreatingChallenge() throws Exception {
+        int resetsBefore = db.queryForObject("SELECT COUNT(*) FROM api_password_resets", Integer.class);
+        for (String email : new String[]{"", " ", "not-an-email", "person@", "@gmail.com", "person@gmail",
+                "person@@gmail.com", "person name@gmail.com", ".person@gmail.com", "person..name@gmail.com",
+                "person@-gmail.com", "person@gmail..com", "x".repeat(192) + "@gmail.com"}) {
+            var response = postJson("/auth/reset/request", Map.of("email", email), 400);
+            assertEquals("Please enter a valid email address.", response.path("message").asText(), email);
+            assertFalse(response.has("challenge"));
+        }
+        postJson("/auth/reset/request", Map.of(), 400);
+        assertEquals(resetsBefore, db.queryForObject("SELECT COUNT(*) FROM api_password_resets", Integer.class));
+        verifyNoInteractions(mail);
+    }
+
+    @Test void registeredEmailWithSurroundingWhitespaceCanRequestCode() throws Exception {
+        String email = register();
+        var response = postJson("/auth/reset/request", Map.of("email", "  " + email + "  "), 200);
         assertFalse(response.path("challenge").asText().isBlank());
-        assertEquals("If the account exists, a verification email has been sent.", response.path("message").asText());
-        verify(mail).requireConfigured();
-        verify(mail, never()).send(anyString(), anyString());
+        verify(mail).send(eq(email), matches("[0-9]{6}"));
     }
 
     @Test void deliveryFailureRollsBackReplacementAndPreservesPreviousChallenge() throws Exception {
@@ -93,9 +115,10 @@ class PasswordRecoveryTest {
     }
 
     @Test void missingProviderSettingsReturnConfigurationError() throws Exception {
+        String email = register();
         doThrow(new ApiErrors.Failure(503, "Email recovery is not configured. Contact the app administrator."))
                 .when(mail).requireConfigured();
-        var response = postJson("/auth/reset/request", Map.of("email", UUID.randomUUID() + "@example.invalid"), 503);
+        var response = postJson("/auth/reset/request", Map.of("email", email), 503);
         assertTrue(response.path("message").asText().startsWith("Email recovery is not configured."));
         verify(mail, never()).send(anyString(), anyString());
     }

@@ -2,6 +2,7 @@ package com.balansync.api;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.Session;
+import jakarta.mail.Multipart;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import java.io.ByteArrayInputStream;
@@ -66,12 +67,36 @@ class GmailEmailSenderTest {
                             assertEquals("BalanSync", ((InternetAddress)message.getFrom()[0]).getPersonal());
                             assertEquals("another-user@example.com", ((InternetAddress)message.getAllRecipients()[0]).getAddress());
                             assertEquals("BalanSync password reset", message.getSubject());
-                            assertTrue(message.getContent().toString().contains("012345"));
+                            assertTrue(message.isMimeType("multipart/related"));
+                            var related = (Multipart) message.getContent();
+                            assertEquals(2, related.getCount());
+                            assertTrue(related.getBodyPart(0).isMimeType("multipart/alternative"));
+                            var alternative = (Multipart) related.getBodyPart(0).getContent();
+                            assertEquals(2, alternative.getCount());
+                            assertTrue(alternative.getBodyPart(0).isMimeType("text/plain"));
+                            assertTrue(alternative.getBodyPart(0).getContent().toString().contains("012345"));
+                            assertTrue(alternative.getBodyPart(1).isMimeType("text/html"));
+                            String html = alternative.getBodyPart(1).getContent().toString();
+                            assertTrue(html.contains("Verify your email"));
+                            assertTrue(html.contains("012345"));
+                            assertTrue(html.contains("Expires in 10 minutes"));
+                            assertTrue(html.contains("cid:balansync-brand"));
+                            assertFalse(html.contains("{{"));
+                            var banner = related.getBodyPart(1);
+                            assertTrue(banner.isMimeType("image/png"));
+                            assertEquals("inline", banner.getDisposition());
+                            assertEquals("<balansync-brand>", banner.getHeader("Content-ID")[0]);
+                            try (var stream = banner.getInputStream()) {
+                                var image = javax.imageio.ImageIO.read(stream);
+                                assertNotNull(image);
+                                assertEquals(1200, image.getWidth());
+                                assertEquals(320, image.getHeight());
+                            }
                         } catch (jakarta.mail.MessagingException e) { throw new AssertionError(e); }
                     }).andRespond(withSuccess("{\"id\":\"sent-id\"}", MediaType.APPLICATION_JSON));
         }
-        sender.send("another-user@example.com", "BalanSync password reset", "Code 012345 expires in 10 minutes.");
-        sender.send("another-user@example.com", "BalanSync password reset", "Code 012345 expires in 10 minutes.");
+        sender.send("another-user@example.com", "BalanSync password reset", "012345");
+        sender.send("another-user@example.com", "BalanSync password reset", "012345");
         server.verify();
     }
 

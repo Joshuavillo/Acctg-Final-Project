@@ -85,7 +85,7 @@ class GmailEmailSender {
         return accessToken;
     }
 
-    void send(String recipient, String subject, String text) {
+    void send(String recipient, String subject, String code) {
         requireConfigured();
         String phase = "message preparation";
         try {
@@ -93,7 +93,7 @@ class GmailEmailSender {
             message.setFrom(address(from));
             message.setRecipient(Message.RecipientType.TO, address(recipient));
             message.setSubject(subject, "UTF-8");
-            message.setText(text, "UTF-8");
+            RecoveryEmailTemplate.apply(message, code);
             message.saveChanges();
             var bytes = new ByteArrayOutputStream();
             message.writeTo(bytes);

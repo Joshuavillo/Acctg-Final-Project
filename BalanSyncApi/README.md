@@ -185,6 +185,14 @@ It may be different from the sender's Gmail address. Confirm receipt, verify the
 code, and complete the reset. The sender must match the mailbox that authorized
 the refresh token (or one of its configured Gmail send-as aliases).
 
+Recovery validates email syntax and rejects an address absent from the users
+table with HTTP 400 and `No account is registered with that email address.`
+The desktop stays on the email step and displays this error. This deliberately
+reveals whether an address is registered; recovery rate limits still apply.
+No challenge is created or email sent for an unknown address. Syntax validation
+and provider acceptance do not prove that an inbox exists or received a message:
+entering the emailed code proves access before a password can be changed.
+
 Keep the client secret and refresh token in Render's server environment, never
 in source, desktop/mobile builds, screenshots, or chat. The API caches access
 tokens in memory and refreshes them before expiry; it does not retry email sends.

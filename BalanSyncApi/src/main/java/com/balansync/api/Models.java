@@ -34,7 +34,9 @@ public final class Models {
     public record PasswordChange(@NotBlank @Size(max=256) String currentPassword,
                                  @NotBlank @Size(min=8,max=256) String newPassword) { }
     public record Password(@NotBlank @Size(max=256) String password) { }
-    public record ResetRequest(@NotBlank @Email @Size(max=191) String email) { }
+    public record ResetRequest(@NotBlank @Email(regexp="^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$") @Size(max=191) String email) {
+        public ResetRequest { if (email != null) email = email.trim(); }
+    }
     public record ResetVerify(@NotBlank @Size(max=100) String challenge,
                               @NotNull @Pattern(regexp="[0-9]{6}") String code) { }
     public record ResetFinish(@NotBlank @Size(max=100) String challenge,

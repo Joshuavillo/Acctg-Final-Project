@@ -20,10 +20,10 @@ public class ResetService {
     }
     @Transactional
     public String request(String email) {
+        var ids=db.query("SELECT id FROM users WHERE email=? FOR UPDATE",(r,n)->r.getLong(1),email.trim());
+        if(ids.isEmpty()) throw ApiErrors.bad("No account is registered with that email address.");
         mail.requireConfigured();
         String challenge=auth.randomToken();
-        var ids=db.query("SELECT id FROM users WHERE email=? FOR UPDATE",(r,n)->r.getLong(1),email.trim());
-        if(ids.isEmpty()) return challenge; // Same response shape; never disclose an account's profile.
         long owner=ids.getFirst();
         db.update("DELETE FROM api_password_resets WHERE user_id=?",owner);
         String code=String.format(Locale.ROOT,"%06d",new SecureRandom().nextInt(1000000));
