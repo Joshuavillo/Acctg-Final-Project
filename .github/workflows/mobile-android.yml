@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up Java for desktop tests
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -36,6 +36,9 @@ jobs:
         run: xvfb-run -a mvn -B -ntp -f BalanSyncMobile/pom.xml verify
       - name: Set up Gluon GraalVM for Android
         uses: gluonhq/setup-graalvm@3a9b11a45ef0ecad69107f5884b5dbbb7b806e1c
+        with:
+          graalvm: '22.1.0.1-Final'
+          jdk: java17
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Compile and package Android
@@ -66,5 +69,6 @@ jobs:
           path: |
             BalanSyncMobile/target/surefire-reports/
             BalanSyncMobile/target/gluonfx/aarch64-android/gvm/log/
+            BalanSyncMobile/target/gluonfx/log/
           if-no-files-found: ignore
           retention-days: 7
