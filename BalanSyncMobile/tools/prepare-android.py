@@ -31,6 +31,7 @@ application.set(f'{{{android}}}usesCleartextTraffic', 'false')
 if not any(node.get(f'{{{android}}}name') == 'android.permission.INTERNET' for node in manifest.findall('uses-permission')):
     ET.SubElement(manifest, 'uses-permission', {f'{{{android}}}name': 'android.permission.INTERNET'})
 destination.parent.mkdir(parents=True, exist_ok=True)
+shutil.copytree(generated.parent / 'res', destination.parent / 'res', dirs_exist_ok=True)
 tree.write(destination, encoding='utf-8', xml_declaration=True)
 icon = root / 'src/android/res/drawable/balansync.png'
 icon.parent.mkdir(parents=True, exist_ok=True)

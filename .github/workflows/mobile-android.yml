@@ -42,11 +42,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Compile and package Android
-        run: mvn -B -ntp -f BalanSyncMobile/pom.xml -Pandroid gluonfx:build gluonfx:package
+        run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT mvn -B -ntp -f BalanSyncMobile/pom.xml -Pandroid gluonfx:build gluonfx:package
       - name: Apply branding and Android network settings
         run: python3 BalanSyncMobile/tools/prepare-android.py
       - name: Package branded test APK
-        run: mvn -B -ntp -f BalanSyncMobile/pom.xml -Pandroid gluonfx:package
+        run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT mvn -B -ntp -f BalanSyncMobile/pom.xml -Pandroid gluonfx:package
       - name: Collect test APK and checksum
         run: |
           mkdir -p mobile-artifacts
