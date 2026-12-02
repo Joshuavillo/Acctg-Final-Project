@@ -7,23 +7,20 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ResetService {
     private final JdbcTemplate db; private final AuthService auth; private final BookService books;
-    private final JavaMailSender mail; private final String from;
-    ResetService(JdbcTemplate db,AuthService auth,BookService books,JavaMailSender mail,@Value("${balansync.mail.from}") String from) {
-        this.db=db;this.auth=auth;this.books=books;this.mail=mail;this.from=from;
+    private final RecoveryEmailSender mail;
+    ResetService(JdbcTemplate db,AuthService auth,BookService books,RecoveryEmailSender mail) {
+        this.db=db;this.auth=auth;this.books=books;this.mail=mail;
     }
     @Transactional
     public String request(String email) {
-        if(from.isBlank()) throw new ApiErrors.Failure(503,"Email recovery is not configured. Contact the app administrator.");
+        mail.requireConfigured();
         String challenge=auth.randomToken();
         var ids=db.query("SELECT id FROM users WHERE email=? FOR UPDATE",(r,n)->r.getLong(1),email.trim());
         if(ids.isEmpty()) return challenge; // Same response shape; never disclose an account's profile.
@@ -32,11 +29,7 @@ public class ResetService {
         String code=String.format(Locale.ROOT,"%06d",new SecureRandom().nextInt(1000000));
         db.update("INSERT INTO api_password_resets(challenge_hash,user_id,code_hash,expires_at,attempts_left) VALUES(?,?,?,?,5)",
             AuthService.digest(challenge),owner,AuthService.digest(challenge+":"+code),Timestamp.from(Instant.now().plusSeconds(600)));
-        SimpleMailMessage message=new SimpleMailMessage(); message.setFrom(from); message.setTo(email.trim());
-        message.setSubject("BalanSync password reset"); message.setText("Your BalanSync verification code is "+code+". It expires in 10 minutes. If you did not request this, ignore this email.");
-        try { mail.send(message); } catch(org.springframework.mail.MailException e) {
-            throw new ApiErrors.Failure(503,"Unable to send the recovery email. Please try again later.");
-        }
+        mail.send(email.trim(),code);
         return challenge;
     }
     @Transactional

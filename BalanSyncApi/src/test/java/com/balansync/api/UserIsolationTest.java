@@ -11,6 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -28,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class UserIsolationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
-    @Autowired JdbcTemplate db;
+    @MockitoSpyBean JdbcTemplate db;
 
     record User(String name, String token, long id) { }
     private static final String PASSWORD = "TestPassword123!";
@@ -52,6 +53,40 @@ class UserIsolationTest {
     private Map<String,Object> entry(String debit) {
         return Map.of("date", "2026-11-26", "entryNumber", "JE-new", "description", "Test investment",
             "debitAccount", debit, "creditAccount", "Owner's Capital", "amount", "125.50");
+    }
+
+    @Test void loginSeedsOnceInOneWriteAndPreservesCustomizedAccounts() throws Exception {
+        String name = "fast_" + UUID.randomUUID().toString().replace("-", "");
+        request(post("/auth/register"), null, Map.of("fullName", "Login test", "username", name,
+            "email", name + "@example.invalid", "phone", "", "password", PASSWORD), 201);
+        org.mockito.Mockito.clearInvocations(db);
+        var first = request(post("/auth/login"), null, Map.of("identifier", name, "password", PASSWORD), 200);
+        assertEquals(DefaultAccounts.values().size(), first.path("session").path("accounts").size());
+        assertEquals(1, accountInsertCount(), "First login should use a single multi-row insert");
+        long owner = first.path("session").path("userId").asLong();
+        db.update("UPDATE accounting_accounts SET name='Petty Cash',category='Custom cash' WHERE user_id=? AND number='1000'", owner);
+        // A custom account can already use a starter account's name under another number.
+        db.update("UPDATE accounting_accounts SET number='9999' WHERE user_id=? AND number='1200'", owner);
+        org.mockito.Mockito.clearInvocations(db);
+        var repeat = request(post("/auth/login"), null, Map.of("identifier", name, "password", PASSWORD), 200);
+        assertEquals(0, accountInsertCount(), "Returning users must not rewrite starter accounts");
+        assertEquals(DefaultAccounts.values().size(), repeat.path("session").path("accounts").size());
+        assertTrue(repeat.path("session").path("accounts").toString().contains("Petty Cash"));
+        assertTrue(repeat.path("session").path("accounts").toString().contains("Custom cash"));
+        db.update("DELETE FROM accounting_accounts WHERE user_id=? AND number='1500'", owner);
+        org.mockito.Mockito.clearInvocations(db);
+        var repaired = request(get("/me"), repeat.path("token").asText(), null, 200);
+        assertEquals(1, accountInsertCount());
+        assertEquals(DefaultAccounts.values().size(), repaired.path("accounts").size());
+        assertTrue(repaired.path("accounts").toString().contains("Petty Cash"));
+    }
+
+    private long accountInsertCount() {
+        return org.mockito.Mockito.mockingDetails(db).getInvocations().stream()
+            .filter(call -> call.getMethod().getName().equals("update") && call.getMethod().isVarArgs()
+                && call.getArguments().length > 0
+                && call.getArguments()[0] instanceof String sql && sql.startsWith("INSERT INTO accounting_accounts"))
+            .count();
     }
 
     @Test void signInRequiredAndOwnerCannotBeSuppliedByClient() throws Exception {

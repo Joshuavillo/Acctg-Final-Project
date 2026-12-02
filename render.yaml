@@ -17,5 +17,11 @@ services:
         sync: false
       - key: BALANSYNC_SCHEMA_MODE
         value: never
+      - key: BALANSYNC_MAIL_PROVIDER
+        value: resend
+      - key: RESEND_API_KEY
+        sync: false
+      - key: BALANSYNC_MAIL_FROM
+        sync: false
       - key: JAVA_TOOL_OPTIONS
         value: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError

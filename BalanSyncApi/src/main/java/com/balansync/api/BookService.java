@@ -27,20 +27,40 @@ public class BookService {
     @Transactional
     public LoginResult login(Login r) {
         long owner=auth.login(r);
-        return new LoginResult(auth.issue(owner), session(owner));
+        // Authentication already locks this user for the surrounding transaction.
+        return new LoginResult(auth.issue(owner), loadSession(owner));
     }
     @Transactional
     public Session session(long owner) {
         auth.lockUser(owner);
-        for (Account a: DefaultAccounts.values())
-            db.update("INSERT INTO accounting_accounts(user_id,number,name,type,category,normal_balance) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE user_id=user_id",
-                owner,a.number(),a.name(),a.type(),a.category(),a.normalBalance());
+        return loadSession(owner);
+    }
+    private Session loadSession(long owner) {
         Map<String,String> settings=settings(owner);
+        List<Account> accounts=accounts(owner,settings);
+        List<Account> missing=missingDefaults(accounts);
+        if (!missing.isEmpty()) {
+            // One database round trip on first login; no account writes on repeat logins.
+            List<Object> parameters=new ArrayList<>();
+            for (Account a:missing)
+                Collections.addAll(parameters,owner,a.number(),a.name(),a.type(),a.category(),a.normalBalance());
+            db.update("INSERT INTO accounting_accounts(user_id,number,name,type,category,normal_balance) VALUES "
+                + String.join(",",Collections.nCopies(missing.size(),"(?,?,?,?,?,?)"))
+                + " ON DUPLICATE KEY UPDATE user_id=user_id",parameters.toArray());
+            accounts=accounts(owner,settings);
+        }
+        List<Account> loadedAccounts=accounts;
+        List<Entry> loadedEntries=entries(owner);
         var users=db.query("SELECT id,full_name,email,username,created_at FROM users WHERE id=?", (r,n)->
             new Session(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),r.getTimestamp(5).toLocalDateTime().toLocalDate(),
-                settings, accounts(owner,settings),entries(owner)),owner);
+                settings, loadedAccounts,loadedEntries),owner);
         if(users.isEmpty()) throw ApiErrors.unauthorized();
         return users.getFirst();
+    }
+    static List<Account> missingDefaults(List<Account> existing) {
+        // Both number and name are unique per user. Keep renamed/reclassified accounts intact.
+        return DefaultAccounts.values().stream().filter(seed -> existing.stream().noneMatch(account ->
+            account.number().equalsIgnoreCase(seed.number()) || account.name().equalsIgnoreCase(seed.name()))).toList();
     }
     public Map<String,String> settings(long owner) {
         Map<String,String> values=new HashMap<>();
