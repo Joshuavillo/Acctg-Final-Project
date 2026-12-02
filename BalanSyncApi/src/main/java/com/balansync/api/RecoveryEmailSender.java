@@ -28,24 +28,31 @@ class RecoveryEmailSender {
     private final String provider;
     private final String apiKey;
     private final String from;
+    private final GmailEmailSender gmail;
 
     @Autowired
-    RecoveryEmailSender(JavaMailSender smtp, RestClient.Builder builder,
+    RecoveryEmailSender(JavaMailSender smtp, RestClient.Builder builder, GmailEmailSender gmail,
             @Value("${balansync.mail.provider}") String provider,
             @Value("${balansync.mail.resend-api-key}") String apiKey,
             @Value("${balansync.mail.from}") String from) {
-        this(smtp, resendClient(builder), provider, apiKey, from);
+        this(smtp, deliveryClient(builder), provider, apiKey, from, gmail);
     }
 
     RecoveryEmailSender(JavaMailSender smtp, RestClient resend, String provider, String apiKey, String from) {
+        this(smtp, resend, provider, apiKey, from, null);
+    }
+
+    RecoveryEmailSender(JavaMailSender smtp, RestClient resend, String provider, String apiKey, String from,
+            GmailEmailSender gmail) {
         this.smtp = smtp;
         this.resend = resend;
         this.provider = provider.trim().toLowerCase(Locale.ROOT);
         this.apiKey = apiKey.trim();
         this.from = from.trim();
+        this.gmail = gmail;
     }
 
-    private static RestClient resendClient(RestClient.Builder builder) {
+    static RestClient deliveryClient(RestClient.Builder builder) {
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         var factory = new JdkClientHttpRequestFactory(http);
@@ -54,6 +61,10 @@ class RecoveryEmailSender {
     }
 
     void requireConfigured() {
+        if (provider.equals("gmail") && gmail != null) {
+            gmail.requireConfigured();
+            return;
+        }
         if (from.isBlank() || !(provider.equals("smtp") || provider.equals("resend"))
                 || (provider.equals("resend") && apiKey.isBlank())) {
             throw new ApiErrors.Failure(503,
@@ -66,6 +77,10 @@ class RecoveryEmailSender {
         String subject = "BalanSync password reset";
         String text = "Your BalanSync verification code is " + code
                 + ". It expires in 10 minutes. If you did not request this, ignore this email.";
+        if (provider.equals("gmail")) {
+            gmail.send(recipient, subject, text);
+            return;
+        }
         try {
             if (provider.equals("resend")) {
                 // Do not retry: a timed-out request may already have delivered the email.

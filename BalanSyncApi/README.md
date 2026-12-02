@@ -34,7 +34,7 @@ As checked on November 26, 2026:
   traffic, including database traffic. Use the Free service plan and avoid paid
   resources or paid overages. See [Render Free](https://render.com/docs/free).
 - Render Free blocks SMTP ports 25, 465 and 587. Password recovery supports
-  Resend over HTTPS; configure it as described below. Registration and password
+  Gmail API or Resend over HTTPS; configure either as described below. Registration and password
   sign-in do not require email delivery.
 
 ## 1. Create the empty database
@@ -119,7 +119,85 @@ Before release, register two disposable app accounts through the hosted API,
 sign in, save a journal entry for one, and confirm the other cannot read, edit,
 or delete it. Test sign-out and sign-in again after a service restart.
 
-## 4. Enable password recovery with Resend
+## 4. Send recovery emails from the BalanSync Gmail account
+
+Use **Gmail API** to send from `balansync.noreply@gmail.com`. The email used to
+register a Resend account is unrelated. Resend cannot send as a Gmail address:
+its normal senders require a domain you own and verify. Gmail API instead sends
+from the mailbox that authorizes the application. It uses HTTPS on Render Free.
+Only the sender authorizes Gmail access; recipients do not need to authorize
+Google or register with an email provider. Google sending limits still apply.
+
+### Authorize the sender in Google
+
+1. Sign in to [Google Cloud Console](https://console.cloud.google.com/) and
+   create/select a project for BalanSync. Under **APIs & Services → Library**,
+   find **Gmail API** and enable it.
+2. Configure **Google Auth Platform → Branding** with app name `BalanSync` and
+   your support/contact email. Choose **External** audience for a consumer Gmail
+   account. While the app is in Testing, add `balansync.noreply@gmail.com` under
+   **Audience → Test users**. Under **Data Access**, add only the scope
+   `https://www.googleapis.com/auth/gmail.send`.
+3. Under **Google Auth Platform → Clients**, create an OAuth client of type
+   **Web application**. Add this exact **Authorized redirect URI**:
+   `https://developers.google.com/oauthplayground` (no trailing slash).
+   Keep the generated client ID and client secret privately.
+4. Open [Google OAuth Playground](https://developers.google.com/oauthplayground/).
+   In its gear/settings panel, select **Use your own OAuth credentials**, enter
+   that client ID and secret, keep Google endpoints, and select **Offline** access
+   with consent prompted. Using your own client avoids Playground's default
+   24-hour refresh-token revocation.
+5. In Step 1, enter `https://www.googleapis.com/auth/gmail.send`, click
+   **Authorize APIs**, and sign in specifically as `balansync.noreply@gmail.com`.
+   Review and grant the send permission for your own application. If Google
+   blocks authorization, follow its displayed requirements for the OAuth project.
+6. In Step 2, click **Exchange authorization code for tokens**. Keep the
+   **refresh token** privately for Render. Do not use the short-lived access
+   token, your Gmail password, or a Gmail app password in its place.
+
+Google OAuth projects in **Testing** issue Gmail refresh tokens that expire
+after seven days. For ongoing use, configure publishing/verification as required
+by Google and authorize the mailbox again; do not depend on a testing token
+indefinitely. Changing the Gmail password or revoking consent can also invalidate
+the token. See [Google consent setup](https://developers.google.com/workspace/guides/configure-oauth-consent)
+and [refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration).
+
+### Configure Render and deploy
+
+In **Render → balansync-api → Environment**, set:
+
+| Key | Value |
+| --- | --- |
+| `BALANSYNC_MAIL_PROVIDER` | `gmail` |
+| `BALANSYNC_MAIL_FROM` | `BalanSync <balansync.noreply@gmail.com>` |
+| `GOOGLE_CLIENT_ID` | The OAuth client ID from your Google project |
+| `GOOGLE_CLIENT_SECRET` | The corresponding OAuth client secret |
+| `GOOGLE_REFRESH_TOKEN` | The refresh token authorized by the BalanSync Gmail account |
+
+Save, push the updated backend source, and deploy the commit containing
+`GmailEmailSender.java`. The old deployed code does not support `gmail` yet.
+`render.yaml` uses these settings for new Blueprint services; for the existing
+service, change/add them in its Environment page. `RESEND_API_KEY` is unused
+when the selected provider is `gmail`. No desktop reinstall is necessary.
+
+Request recovery for a registered BalanSync account with a mailbox you control.
+It may be different from the sender's Gmail address. Confirm receipt, verify the
+code, and complete the reset. The sender must match the mailbox that authorized
+the refresh token (or one of its configured Gmail send-as aliases).
+
+Keep the client secret and refresh token in Render's server environment, never
+in source, desktop/mobile builds, screenshots, or chat. The API caches access
+tokens in memory and refreshes them before expiry; it does not retry email sends.
+The existing reset transaction rolls back if authorization or delivery fails.
+Logs identify the provider and whether **authorization** or **delivery** failed,
+without logging provider response bodies, addresses, codes, or credentials.
+Authorization HTTP 400 commonly requires reauthorizing the mailbox (expired or
+revoked refresh token); delivery HTTP 403 requires checking the enabled Gmail API,
+granted `gmail.send` scope, account restrictions, and quota in Google.
+
+Reference: [Gmail API sending](https://developers.google.com/workspace/gmail/api/guides/sending).
+
+## Alternative: password recovery with Resend
 
 The API can send verification codes through [Resend's HTTPS API](https://resend.com/docs/api-reference/emails/send-email),
 which avoids Render Free's SMTP port restrictions. Desktop and mobile clients
@@ -139,8 +217,8 @@ continue using the existing recovery endpoints; no client rebuild is needed.
 
 4. Save the environment settings and deploy the source containing
    `RecoveryEmailSender.java`. Environment variables alone do not upgrade an old
-   deployment. `render.yaml` declares these settings for new Blueprint services;
-   add them manually for an existing service if they are absent.
+   deployment. The Blueprint defaults to Gmail; choose `resend` and add these
+   variables manually when using Resend instead.
 5. In BalanSync, request recovery for an account whose mailbox you control.
    Check the inbox/spam folder and the Resend email delivery dashboard, enter
    the six-digit code within ten minutes, and complete the password change.
@@ -201,10 +279,13 @@ It does not connect to local or cloud MySQL and is not a TiDB compatibility test
 The local desktop persistence suite was also run successfully against MySQL.
 Cloud provisioning, live TiDB verification, and the desktop HTTPS client are
 complete. The Windows packaging script bundles the runtime and branded icon.
-Email recovery supports Resend over HTTPS once the server settings above are
+Email recovery supports Gmail API and Resend over HTTPS once the server settings above are
 configured and the updated API is deployed. `RecoveryEmailSenderTest` checks
 the Resend request, sanitized provider failures/timeouts, missing configuration,
-and SMTP compatibility with mocked transports. `PasswordRecoveryTest` checks
+and SMTP compatibility with mocked transports. `GmailEmailSenderTest` checks
+OAuth refresh/caching, MIME sender/recipient content, safe failure reporting,
+missing credentials, header injection, and no resend after a timeout.
+`PasswordRecoveryTest` checks
 code verification, password replacement, session revocation, unknown accounts,
 and transaction rollback when delivery fails using H2. These automated tests
 do not send real mail; live delivery still needs verification after deployment.

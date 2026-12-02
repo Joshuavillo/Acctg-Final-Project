@@ -102,4 +102,14 @@ class RecoveryEmailSenderTest {
         assertTrue(message.getValue().getText().contains("012345"));
         server.verify();
     }
+
+    @Test void gmailSelectionUsesGmailWithoutResendKeyOrSmtp() {
+        var gmail = mock(GmailEmailSender.class);
+        var gmailSender = new RecoveryEmailSender(smtp, client, "gmail", "", "BalanSync <sender@gmail.com>", gmail);
+        gmailSender.send("recipient@example.com", "012345");
+        verify(gmail).requireConfigured();
+        verify(gmail).send(eq("recipient@example.com"), eq("BalanSync password reset"), contains("012345"));
+        verifyNoInteractions(smtp);
+        server.verify();
+    }
 }
