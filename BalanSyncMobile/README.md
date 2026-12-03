@@ -7,6 +7,8 @@ MySQL credentials or connect directly to TiDB.
 ## Implemented
 
 - Real registration and sign-in, plus a separate sample-data demo mode.
+- Forgot-password flow: request an email code, verify it, and set a new password
+  through the existing server API, including expired-code and retry handling.
 - Dashboard, searchable journal, entry details, and manual refresh.
 - Create, edit, and confirm deletion of journal and adjusting entries.
 - Chart of accounts and per-account ledger postings.
@@ -45,10 +47,17 @@ See [Android build and phone testing](ANDROID-TESTING.md). The prepared workflow
 is `.github/workflows/mobile-android.yml`. It builds a test APK on Linux using
 Gluon, so WSL is not needed on the development PC.
 
-As of December 1, 2026, the native build has **not been run successfully** and no
-APK is available yet. WSL is not installed locally, and this PC's GitHub DNS
-lookup failed during setup. Publishing/running the workflow and testing a phone
-remain pending. iOS profiles remain preparatory and require macOS and signing.
+The Android build succeeded on December 2, 2026, on branch `codex/mobile-android`
+at commit `1dce192`. Download it from [build 3](https://github.com/Joshuavillo/Acctg-Final-Project/actions/runs/46817515442).
+The verified local copy is `dist/android-test-3/BalanSync-Android-test.apk`.
+It is an ARM64 test APK, signed with a debug key, with Android API 21 minimum and
+API 36 target. Signature, checksum, manifest, and ZIP alignment were checked on
+December 3. Installation and a cold launch succeeded on a TECNO Camon 40 Pro 5G
+that day; its branded sign-in screen rendered and the process remained running.
+Sign-in, shared records, and the remaining device checks are pending. iOS remains
+unbuilt.
+
+APK SHA-256: `1cc0870f05b839857530f619563fd75bf6c5d9865ecd8785983d280520612f8c`.
 
 ## Verification
 
@@ -67,14 +76,14 @@ local test doubles, not the production database.
 
 ## Remaining work and limits
 
-- Run and fix the native Android build, then verify on a physical phone.
+- Verify sign-in and shared records on the connected physical phone.
 - Check keyboard behavior, safe areas, native back navigation, rotation, and
   app suspension/resume on that device.
 - Configure stable release signing before wider distribution.
 - Account creation/editing, profile settings, password changes, report export,
   and date-filtered reports remain available through the Windows app rather than
-  these initial mobile screens. Online password recovery still needs server
-  email delivery setup.
+  these initial mobile screens. Password recovery uses the server's configured
+  email provider; email credentials remain on the server.
 - Offline writes and persistent sign-in are not implemented. Persistent sign-in
   would require Android Keystore/iOS Keychain integration.
 

@@ -40,6 +40,10 @@ public final class MobileShell extends BorderPane {
     }
 
     private void showLogin() {
+        showLogin("", "");
+    }
+
+    private void showLogin(String identifier, String message) {
         setTop(null); setBottom(null); backAction = null;
         Label brand = label("BalanSync", "brand");
         Label intro = label("Your books, wherever you are.", "muted");
@@ -48,6 +52,7 @@ public final class MobileShell extends BorderPane {
         VBox welcome = new VBox(8, logo, brand, intro);
         welcome.setAlignment(Pos.CENTER); welcome.getStyleClass().add("welcome");
         TextField email = new TextField(); email.setId("mobileEmail"); email.setPromptText("Email address");
+        email.setText(identifier);
         email.setAccessibleText("Email address or username");
         email.setPromptText("Email address or username");
         PasswordField password = new PasswordField(); password.setId("mobilePassword"); password.setPromptText("Password");
@@ -63,7 +68,7 @@ public final class MobileShell extends BorderPane {
         });
         HBox passwordRow = new HBox(8, password, visible, reveal);
         for (TextField field : List.of(email, password, visible)) { field.setMinWidth(0); HBox.setHgrow(field, Priority.ALWAYS); }
-        Label error = label("", "error"); error.setId("mobileLoginError");
+        Label error = label(message, "error"); error.setId("mobileLoginError");
         error.managedProperty().bind(error.textProperty().isNotEmpty());
         Button signIn = button(service.isDemo() ? "Sign in to demo" : "Sign in", "mobileSignIn", "primary");
         signIn.setDefaultButton(true);
@@ -91,7 +96,11 @@ public final class MobileShell extends BorderPane {
         else {
             Button register = button("Create account", "mobileRegister", "secondary");
             register.setOnAction(event -> { ++requestVersion; service.signOut(); showRegister(); });
-            form.getChildren().addAll(register, label("Use the same account as your Windows app. The server may take about a minute to wake up. Internet access is required.", "muted"));
+            Button forgot = button("Forgot password?", "mobileForgotPassword", "text-button");
+            forgot.setOnAction(event -> {
+                ++requestVersion; service.signOut(); password.clear(); showResetRequest(email.getText());
+            });
+            form.getChildren().addAll(forgot, register, label("Use the same account as your Windows app. The server may take about a minute to wake up. Internet access is required.", "muted"));
         }
         form.setMaxWidth(430);
         VBox content = new VBox(20, welcome, form); content.setAlignment(Pos.TOP_CENTER);
@@ -240,6 +249,83 @@ public final class MobileShell extends BorderPane {
         showContent(content); backAction = this::showLogin;
     }
 
+    private void showResetRequest(String address) {
+        TextField email = input("mobileResetEmail", "Registered email address");
+        if (address.contains("@")) email.setText(address);
+        Label status = label("", "error"); status.setId("mobileResetStatus");
+        Button send = button("Send verification code", "mobileSendResetCode", "primary");
+        Button back = button("Back to sign in", "mobileResetBack", "secondary");
+        back.setOnAction(e -> showLogin());
+        send.setOnAction(e -> {
+            String recipient = email.getText().strip();
+            if (recipient.length() > 191 || !recipient.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+                status.setText("Enter the email address registered to your account."); return;
+            }
+            perform(service.requestPasswordReset(recipient), status, "Sending verification email...",
+                    challenge -> showResetCode(recipient, challenge), false);
+        });
+        showContent(card(label("Forgot password?", "page-title"),
+                label("Enter your registered email to receive a six-digit verification code.", "muted"),
+                field("Email address", email), status, send, back));
+        backAction = this::showLogin;
+    }
+
+    private void showResetCode(String email, String challenge) {
+        TextField code = input("mobileResetCode", "Six-digit code");
+        code.setTextFormatter(new TextFormatter<String>(change -> change.getControlNewText().matches("[0-9]{0,6}") ? change : null));
+        Label status = label("", "error"); status.setId("mobileResetStatus");
+        Button verify = button("Verify code", "mobileVerifyResetCode", "primary");
+        Button restart = button("Request a new code", "mobileResetRestart", "secondary");
+        restart.setOnAction(e -> showResetRequest(email));
+        Button back = button("Back to sign in", "mobileResetBack", "secondary");
+        back.setOnAction(e -> showLogin());
+        verify.setOnAction(e -> {
+            if (!code.getText().matches("[0-9]{6}")) { status.setText("Enter the six-digit code from your email."); return; }
+            perform(service.verifyPasswordReset(challenge, code.getText()), status, "Verifying code...", result -> {
+                switch (result.status()) {
+                    case "OK" -> { code.clear(); showResetPassword(email, challenge, result.resetToken()); }
+                    case "WRONG" -> { code.clear(); status.setText("Incorrect code. " + result.attemptsLeft() + " attempts remaining."); }
+                    default -> {
+                        code.clear(); verify.setDisable(true);
+                        status.setText(result.status().equals("LOCKED")
+                                ? "This code can no longer be used. Request a new code."
+                                : "This code has expired or is no longer available. Request a new code.");
+                    }
+                }
+            }, false);
+        });
+        showContent(card(label("Check your email", "page-title"),
+                label("A code was sent to " + email + ". Check your inbox and spam folder. It expires after 10 minutes.", "muted"),
+                field("Verification code", code), status, verify, restart, back));
+        backAction = this::showLogin;
+    }
+
+    private void showResetPassword(String email, String challenge, String resetToken) {
+        PasswordField password = new PasswordField(); password.setId("mobileResetPassword"); password.setMinWidth(0);
+        PasswordField confirm = new PasswordField(); confirm.setId("mobileResetConfirm"); confirm.setMinWidth(0);
+        Label status = label("", "error"); status.setId("mobileResetStatus");
+        Button save = button("Reset password", "mobileFinishReset", "primary");
+        Button restart = button("Request a new code", "mobileResetRestart", "secondary");
+        restart.setOnAction(e -> { password.clear(); confirm.clear(); showResetRequest(email); });
+        Button back = button("Back to sign in", "mobileResetBack", "secondary");
+        back.setOnAction(e -> { password.clear(); confirm.clear(); showLogin(); });
+        save.setOnAction(e -> {
+            if (password.getText().isBlank() || password.getText().length() < 8 || password.getText().length() > 256) {
+                status.setText("Use a password with 8 to 256 characters."); return;
+            }
+            if (!password.getText().equals(confirm.getText())) { status.setText("Passwords do not match."); return; }
+            var operation = service.finishPasswordReset(challenge, resetToken, password.getText());
+            password.clear(); confirm.clear();
+            perform(operation, status, "Resetting password...", unused -> {
+                service.signOut(); showLogin(email, "Password updated. Sign in with your new password.");
+            }, false);
+        });
+        showContent(card(label("Choose a new password", "page-title"),
+                label("Use 8 to 256 characters. This updates your password on both mobile and Windows.", "muted"),
+                field("New password", password), field("Confirm new password", confirm), status, save, restart, back));
+        backAction = this::showLogin;
+    }
+
     private void refresh(Label status, Button trigger) {
         perform(service.refresh(), status, "Refreshing…", snapshot -> { book = snapshot; showHome(); }, false);
     }
@@ -361,8 +447,7 @@ public final class MobileShell extends BorderPane {
             if (failure == null) { success.accept(result); return; }
             Throwable cause = unwrap(failure);
             if (cause instanceof ApiBookService.ApiFailure api && api.expired()) {
-                service.signOut(); book = null; showLogin();
-                ((Label)lookup("#mobileLoginError")).setText(api.getMessage()); return;
+                service.signOut(); book = null; showLogin("", api.getMessage()); return;
             }
             if (mutation) {
                 // A lost response does not prove a write failed. Force a refresh before another write.

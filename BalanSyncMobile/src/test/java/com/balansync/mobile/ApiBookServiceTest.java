@@ -106,6 +106,48 @@ class ApiBookServiceTest {
         }
     }
 
+    @Test void passwordRecoveryUsesServerChallengeAndTokenWithoutLogin() throws Exception {
+        ObjectMapper json = new ObjectMapper();
+        AtomicInteger attempts = new AtomicInteger();
+        try (Server server = new Server(call -> switch (call.path) {
+            case "/auth/reset/request" -> new Reply(200, "{\"challenge\":\"challenge-1\"}");
+            case "/auth/reset/verify" -> attempts.incrementAndGet() == 1
+                    ? new Reply(200, "{\"status\":\"WRONG\",\"attemptsLeft\":4,\"resetToken\":\"\"}")
+                    : new Reply(200, "{\"status\":\"OK\",\"attemptsLeft\":4,\"resetToken\":\"reset-1\"}");
+            case "/auth/reset/finish" -> new Reply(200, "");
+            default -> new Reply(404, "");
+        }); ApiBookService api = server.client()) {
+            String challenge = await(api.requestPasswordReset(" tester@example.com "));
+            assertEquals("challenge-1", challenge);
+            var wrong = await(api.verifyPasswordReset(challenge, "000000"));
+            assertEquals("WRONG", wrong.status()); assertEquals(4, wrong.attemptsLeft()); assertEquals("", wrong.resetToken());
+            var verified = await(api.verifyPasswordReset(challenge, "123456"));
+            await(api.finishPasswordReset(challenge, verified.resetToken(), "new-password-123"));
+            assertEquals(4, server.calls.size());
+            assertTrue(server.calls.stream().allMatch(c -> c.authorization == null && c.method.equals("POST")));
+            assertEquals("tester@example.com", json.readTree(server.calls.get(0).body).path("email").asText());
+            var verifyBody = json.readTree(server.calls.get(2).body);
+            assertEquals("challenge-1", verifyBody.path("challenge").asText());
+            assertEquals("123456", verifyBody.path("code").asText());
+            var finishBody = json.readTree(server.calls.get(3).body);
+            assertEquals("challenge-1", finishBody.path("challenge").asText());
+            assertEquals("reset-1", finishBody.path("resetToken").asText());
+            assertEquals("new-password-123", finishBody.path("newPassword").asText());
+            assertThrows(ExecutionException.class, () -> await(api.refresh()));
+        }
+    }
+
+    @Test void recoveryRejectsSuccessWithoutATokenAndDoesNotRetryFailedRequests() throws Exception {
+        try (Server server = new Server(call -> call.path.equals("/auth/reset/verify")
+                ? new Reply(200, "{\"status\":\"OK\",\"attemptsLeft\":5}")
+                : new Reply(503, "{\"message\":\"SMTP PRIVATE SECRET\"}")); ApiBookService api = server.client()) {
+            var failure = assertThrows(ExecutionException.class, () -> await(api.requestPasswordReset("tester@example.com")));
+            assertFalse(failure.getCause().getMessage().contains("SECRET"));
+            assertThrows(ExecutionException.class, () -> await(api.verifyPasswordReset("challenge", "123456")));
+            assertEquals(2, server.calls.size());
+        }
+    }
+
     @Test void logoutDuringSignInDiscardsAndRevokesLateSession() throws Exception {
         CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
         try (Server server = new Server(call -> {

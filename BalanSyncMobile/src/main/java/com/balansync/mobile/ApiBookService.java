@@ -62,6 +62,31 @@ public final class ApiBookService implements BookService, AutoCloseable {
         });
     }
 
+    @Override public CompletionStage<String> requestPasswordReset(String email) {
+        return async(() -> required(request("POST", "/auth/reset/request",
+                JSON.createObjectNode().put("email", email.strip()), null), "challenge"));
+    }
+
+    @Override public CompletionStage<ResetVerification> verifyPasswordReset(String challenge, String code) {
+        return async(() -> {
+            JsonNode response = request("POST", "/auth/reset/verify", JSON.createObjectNode()
+                    .put("challenge", challenge).put("code", code.strip()), null);
+            String status = required(response, "status");
+            if (!Set.of("OK", "WRONG", "EXPIRED", "LOCKED", "NO_CODE").contains(status))
+                throw new IOException("Invalid verification status");
+            return new ResetVerification(status, response.path("attemptsLeft").asInt(),
+                    status.equals("OK") ? required(response, "resetToken") : "");
+        });
+    }
+
+    @Override public CompletionStage<Void> finishPasswordReset(String challenge, String resetToken, String newPassword) {
+        return async(() -> {
+            request("POST", "/auth/reset/finish", JSON.createObjectNode().put("challenge", challenge)
+                    .put("resetToken", resetToken).put("newPassword", newPassword), null);
+            return null;
+        });
+    }
+
     @Override public CompletionStage<BookSnapshot> refresh() {
         return authenticated(bearer -> snapshot(request("GET", "/me", null, bearer)));
     }

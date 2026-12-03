@@ -6,9 +6,25 @@ account first: edits and deletions affect that account's actual online records.
 
 ## Current status
 
-The mobile Java client and desktop screen tests have passed locally. Native
-compilation and a physical phone test are still required. A desktop JAR is not an
-APK and cannot be installed on a phone.
+Native Android compilation and packaging succeeded in
+[build 3](https://github.com/Joshuavillo/Acctg-Final-Project/actions/runs/46817515442)
+on December 2, 2026. All 11 tests passed on Windows and Linux. On December 3,
+the downloaded APK passed signature, checksum, and ZIP alignment verification;
+its manifest confirms the BalanSync icon, internet permission, disabled backups,
+and disabled cleartext traffic. It targets ARM64, minimum API 21, target API 36.
+
+Local installer: `dist/android-test-3/BalanSync-Android-test.apk` (about 32.3 MiB).
+The GitHub artifact retains the original filename `BalanSync Mobile Preview.apk`;
+renaming it locally did not change its contents or signature.
+SHA-256: `1cc0870f05b839857530f619563fd75bf6c5d9865ecd8785983d280520612f8c`.
+
+On December 3, 2026, the APK installed successfully over USB on a TECNO Camon 40
+Pro 5G (TECNO_CM7). A cold launch completed successfully, the process remained
+running, and a device screenshot confirmed the branded sign-in screen. The
+inspected startup logs showed no application crash. This is an installation and
+launch smoke test only: sign-in, shared records, keyboard, lifecycle, and the
+remaining checks below still need device testing.
+A desktop JAR is not an APK and cannot be installed on a phone.
 
 ## Build on GitHub
 
@@ -44,6 +60,10 @@ Test the following on the actual phone:
 
 - Install, launch, and check the BalanSync icon, status bar, and screen edges.
 - Register a disposable account; sign in and sign out.
+- From sign-in, choose Forgot password, request a code for an account you own,
+  and check your email. Verify the code, set a new password, and sign in with it
+  on both Android and Windows. Also check incorrect and expired codes. Never
+  include real codes or passwords in screenshots or logs sent to others.
 - Check the software keyboard, scrolling, dropdowns, date picker, and Android
   back gesture/button. Native back and lifecycle behavior are not yet verified.
 - Create, edit, and delete a journal entry; verify ledger and report totals.

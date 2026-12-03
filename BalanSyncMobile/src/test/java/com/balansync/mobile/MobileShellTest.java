@@ -135,9 +135,24 @@ class MobileShellTest {
         BookSnapshot.Entry submitted;
         boolean existing;
         int saves, refreshes, deletions, registrations;
+        int resetRequests, resetFinishes;
+        String resetEmail, resetPassword;
+        CompletableFuture<String> pendingReset;
+        ResetVerification verification = new ResetVerification("OK", 5, "reset-token");
         public boolean isDemo() { return false; }
         public CompletionStage<BookSnapshot> signIn(String email, String password) { return CompletableFuture.completedFuture(book); }
         public void signOut() { }
+        public CompletionStage<String> requestPasswordReset(String email) {
+            resetRequests++; resetEmail = email;
+            return pendingReset == null ? CompletableFuture.completedFuture("challenge") : pendingReset;
+        }
+        public CompletionStage<ResetVerification> verifyPasswordReset(String challenge, String code) {
+            assertEquals("challenge", challenge); return CompletableFuture.completedFuture(verification);
+        }
+        public CompletionStage<Void> finishPasswordReset(String challenge, String resetToken, String password) {
+            assertEquals("challenge", challenge); assertEquals("reset-token", resetToken);
+            resetFinishes++; resetPassword = password; return CompletableFuture.completedFuture(null);
+        }
         public CompletionStage<Void> register(String name, String username, String email, String phone, String password) {
             registrations++; return CompletableFuture.completedFuture(null);
         }
@@ -146,6 +161,80 @@ class MobileShellTest {
             submitted = entry; existing = edit; saves++; pendingSave = new CompletableFuture<>(); return pendingSave;
         }
         public CompletionStage<Void> delete(BookSnapshot.Entry entry) { deletions++; return CompletableFuture.completedFuture(null); }
+    }
+
+    @Test void recoversPasswordWithCodeValidationAndReturnsToSignIn() throws Exception {
+        OnlineService service = new OnlineService();
+        onFx(() -> {
+            shell = new MobileShell(service); new Scene(shell, 390, 844);
+            click("#mobileForgotPassword"); click("#mobileSendResetCode");
+            assertEquals(0, service.resetRequests);
+            ((TextField)shell.lookup("#mobileResetEmail")).setText("tester@example.com");
+            click("#mobileSendResetCode"); assertTrue(shell.isDisabled()); return null;
+        });
+        onFx(() -> {
+            assertEquals("tester@example.com", service.resetEmail);
+            for (int width : new int[] {320, 390, 768}) layout(width, 844);
+            layout(390, 844); snapshot("recovery-code-phone.png");
+            assertNull(shell.lookup("#mobileFinishReset"));
+            service.verification = new BookService.ResetVerification("WRONG", 4, "");
+            ((TextField)shell.lookup("#mobileResetCode")).setText("000000");
+            click("#mobileVerifyResetCode"); return null;
+        });
+        onFx(() -> {
+            assertTrue(((Label)shell.lookup("#mobileResetStatus")).getText().contains("4 attempts"));
+            assertNull(shell.lookup("#mobileFinishReset"));
+            service.verification = new BookService.ResetVerification("OK", 4, "reset-token");
+            ((TextField)shell.lookup("#mobileResetCode")).setText("123456");
+            click("#mobileVerifyResetCode"); return null;
+        });
+        onFx(() -> {
+            ((PasswordField)shell.lookup("#mobileResetPassword")).setText("new-password-123");
+            ((PasswordField)shell.lookup("#mobileResetConfirm")).setText("different");
+            click("#mobileFinishReset"); assertEquals(0, service.resetFinishes);
+            ((PasswordField)shell.lookup("#mobileResetConfirm")).setText("new-password-123");
+            click("#mobileFinishReset");
+            assertEquals("", ((PasswordField)shell.lookup("#mobileResetPassword")).getText()); return null;
+        });
+        onFx(() -> {
+            assertEquals(1, service.resetFinishes); assertEquals("new-password-123", service.resetPassword);
+            assertNotNull(shell.lookup("#mobileSignIn"));
+            assertTrue(((Label)shell.lookup("#mobileLoginError")).getText().contains("Password updated"));
+            assertEquals("", ((PasswordField)shell.lookup("#mobilePassword")).getText()); return null;
+        });
+    }
+
+    @Test void expiredOrLockedRecoveryRequiresNewCodeAndBackDiscardsLateResponse() throws Exception {
+        OnlineService service = new OnlineService();
+        for (String status : new String[] {"EXPIRED", "LOCKED", "NO_CODE"}) {
+            onFx(() -> {
+                shell = new MobileShell(service); new Scene(shell, 390, 844);
+                click("#mobileForgotPassword");
+                ((TextField)shell.lookup("#mobileResetEmail")).setText("tester@example.com");
+                click("#mobileSendResetCode"); return null;
+            });
+            onFx(() -> {
+                service.verification = new BookService.ResetVerification(status, 0, "");
+                ((TextField)shell.lookup("#mobileResetCode")).setText("123456");
+                click("#mobileVerifyResetCode"); return null;
+            });
+            onFx(() -> {
+                assertTrue(shell.lookup("#mobileVerifyResetCode").isDisabled());
+                assertNull(shell.lookup("#mobileFinishReset"));
+                click("#mobileResetRestart"); assertNotNull(shell.lookup("#mobileSendResetCode")); return null;
+            });
+        }
+        onFx(() -> {
+            service.pendingReset = new CompletableFuture<>();
+            click("#mobileSendResetCode");
+            shell.getOnKeyPressed().handle(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED,
+                    "", "", javafx.scene.input.KeyCode.ESCAPE, false, false, false, false));
+            service.pendingReset.complete("late-challenge"); return null;
+        });
+        onFx(() -> {
+            assertNotNull(shell.lookup("#mobileSignIn")); assertNull(shell.lookup("#mobileResetCode"));
+            assertFalse(shell.isDisabled()); return null;
+        });
     }
 
     private void signInOnline(OnlineService service) throws Exception {
