@@ -1,4 +1,5 @@
-# Acctg-Final-Project
+# BalanSync
+### Acctg-Final-Project
 
 ### Group Members:
 
