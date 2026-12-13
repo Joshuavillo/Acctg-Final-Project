@@ -22,7 +22,7 @@ public class AuthService {
     String randomToken() { byte[] b = new byte[32]; random.nextBytes(b); return Base64.getUrlEncoder().withoutPadding().encodeToString(b); }
     long authenticate(String token) {
         if (token == null || token.length() != 43) throw ApiErrors.unauthorized();
-        var ids = db.query("SELECT s.user_id FROM api_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
+        var ids = db.query("SELECT s.user_id FROM api_sessions s JOIN users u ON u.id=s.user_id LEFT JOIN api_user_access a ON a.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND COALESCE(a.suspended,FALSE)=FALSE",
             (r,n)->r.getLong(1), digest(token), Timestamp.from(Instant.now()));
         if (ids.isEmpty()) throw ApiErrors.unauthorized();
         return ids.getFirst();
@@ -33,7 +33,16 @@ public class AuthService {
             login.identifier().trim(), login.identifier().trim());
         if (rows.size() != 1 || !verify(login.password(), rows.getFirst()))
             throw new ApiErrors.Failure(401, "The username/email or password is incorrect.");
-        return ((Number)rows.getFirst().get("id")).longValue();
+        long owner=((Number)rows.getFirst().get("id")).longValue();
+        checkActive(owner);
+        return owner;
+    }
+    boolean isAdmin(long owner) {
+        return Boolean.TRUE.equals(db.queryForObject("SELECT COUNT(*)>0 FROM api_user_access WHERE user_id=? AND role='ADMIN' AND suspended=FALSE",Boolean.class,owner));
+    }
+    private void checkActive(long owner) {
+        if(Boolean.TRUE.equals(db.queryForObject("SELECT COUNT(*)>0 FROM api_user_access WHERE user_id=? AND suspended=TRUE",Boolean.class,owner)))
+            throw new ApiErrors.Failure(403,"This account is suspended. Contact your administrator.");
     }
     String issue(long owner) {
         String token = randomToken();
@@ -45,6 +54,7 @@ public class AuthService {
     void revoke(long owner) { db.update("DELETE FROM api_sessions WHERE user_id=?", owner); }
     void lockUser(long owner) {
         if (db.query("SELECT id FROM users WHERE id=? FOR UPDATE", (r,n)->r.getLong(1), owner).isEmpty()) throw ApiErrors.unauthorized();
+        checkActive(owner);
     }
     void checkPassword(long owner, String password) {
         var rows = db.queryForList("SELECT password_hash,password_salt FROM users WHERE id=? FOR UPDATE", owner);

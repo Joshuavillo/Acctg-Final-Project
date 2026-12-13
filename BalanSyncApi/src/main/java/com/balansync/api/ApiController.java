@@ -14,7 +14,10 @@ class ApiController {
     @GetMapping("/health") Map<String,String> health() { return Map.of("status","ok"); }
     @PostMapping("/auth/register") @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     void register(@Valid @RequestBody Registration r) { limits.check("register",r.email());books.register(r); }
-    @PostMapping("/auth/login") LoginResult login(@Valid @RequestBody Login r) { limits.check("login",r.identifier());return books.login(r); }
+    @PostMapping("/auth/login") LoginResult login(@Valid @RequestBody Login r,jakarta.servlet.http.HttpServletRequest request) {
+        limits.check("login",r.identifier()); LoginResult result=books.login(r);
+        request.setAttribute("balansync.audit.actor",result.session().userId()); return result;
+    }
     @PostMapping("/auth/logout") void logout(@RequestHeader("Authorization") String header) { auth.logout(header.substring(7)); }
     @GetMapping("/me") Session me(Authentication a) { return books.session(owner(a)); }
     @PutMapping("/me") void profile(Authentication a,@Valid @RequestBody Profile p) { books.profile(owner(a),p); }

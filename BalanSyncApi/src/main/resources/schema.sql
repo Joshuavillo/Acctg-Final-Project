@@ -2,6 +2,17 @@
 -- Run with a migration user, then use a runtime user with only CRUD permissions.
 -- Owner/account constraints are installed on NEW tables only. This is not an
 -- ALTER migration for existing databases. Do not import orphaned legacy records.
+CREATE TABLE IF NOT EXISTS api_user_access (
+ user_id BIGINT NOT NULL PRIMARY KEY, role VARCHAR(16) NOT NULL DEFAULT 'USER',
+ suspended BOOLEAN NOT NULL DEFAULT FALSE
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS api_audit_events (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ occurred_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ actor_id BIGINT NULL, target_id BIGINT NULL,
+ action VARCHAR(64) NOT NULL, outcome VARCHAR(16) NOT NULL, detail VARCHAR(400) NOT NULL,
+ INDEX audit_time (occurred_at), INDEX audit_actor (actor_id)
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS api_sync_receipts (
  user_id BIGINT NOT NULL, operation_id CHAR(36) NOT NULL,
  request_hash CHAR(64) NOT NULL, response_json MEDIUMTEXT NOT NULL,

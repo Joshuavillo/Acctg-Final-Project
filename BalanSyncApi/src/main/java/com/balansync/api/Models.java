@@ -28,8 +28,9 @@ public final class Models {
     public record Batch(@NotEmpty @Size(max=500) List<@NotNull @Valid Entry> entries) { }
     public record Session(long userId, String fullName, String email, String username, LocalDate memberSince,
                           Map<String,String> preferences, List<Account> accounts, List<Entry> entries) { }
-    public record LoginResult(String token, Session session, String syncRevision) {
-        public LoginResult(String token, Session session) { this(token, session, SyncService.revision(session)); }
+    public record LoginResult(String token, Session session, String syncRevision, boolean admin) {
+        public LoginResult(String token, Session session) { this(token, session, SyncService.revision(session), false); }
+        public LoginResult(String token, Session session, boolean admin) { this(token, session, SyncService.revision(session), admin); }
     }
     public record Profile(@NotBlank @Size(max=255) String fullName, @NotBlank @Size(max=191) String username,
         @NotBlank @Email @Size(max=191) String email, @NotNull Map<String,String> preferences) { }

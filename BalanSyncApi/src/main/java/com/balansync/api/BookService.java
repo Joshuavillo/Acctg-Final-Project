@@ -28,7 +28,7 @@ public class BookService {
     public LoginResult login(Login r) {
         long owner=auth.login(r);
         // Authentication already locks this user for the surrounding transaction.
-        return new LoginResult(auth.issue(owner), loadSession(owner));
+        return new LoginResult(auth.issue(owner), loadSession(owner), auth.isAdmin(owner));
     }
     @Transactional
     public Session session(long owner) {
@@ -180,8 +180,10 @@ public class BookService {
     }
     @Transactional
     public void deleteUser(long owner,String password) {
+        auth.lockUser(owner);
+        if(auth.isAdmin(owner)) throw ApiErrors.bad("Administrator accounts must be demoted by the database administrator before deletion.");
         auth.checkPassword(owner,password);
-        for(String table:List.of("api_sync_receipts","api_sessions","api_password_resets","user_settings","accounting_entries","accounting_accounts"))
+        for(String table:List.of("api_user_access","api_sync_receipts","api_sessions","api_password_resets","user_settings","accounting_entries","accounting_accounts"))
             db.update("DELETE FROM "+table+" WHERE user_id=?",owner);
         db.update("DELETE FROM users WHERE id=?",owner);
     }
