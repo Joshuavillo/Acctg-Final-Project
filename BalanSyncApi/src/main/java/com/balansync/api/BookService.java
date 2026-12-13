@@ -58,9 +58,7 @@ public class BookService {
         return users.getFirst();
     }
     static List<Account> missingDefaults(List<Account> existing) {
-        // Both number and name are unique per user. Keep renamed/reclassified accounts intact.
-        return DefaultAccounts.values().stream().filter(seed -> existing.stream().noneMatch(account ->
-            account.number().equalsIgnoreCase(seed.number()) || account.name().equalsIgnoreCase(seed.name()))).toList();
+        return DefaultAccounts.missingFrom(existing);
     }
     public Map<String,String> settings(long owner) {
         Map<String,String> values=new HashMap<>();
@@ -183,7 +181,7 @@ public class BookService {
     @Transactional
     public void deleteUser(long owner,String password) {
         auth.checkPassword(owner,password);
-        for(String table:List.of("api_sessions","api_password_resets","user_settings","accounting_entries","accounting_accounts"))
+        for(String table:List.of("api_sync_receipts","api_sessions","api_password_resets","user_settings","accounting_entries","accounting_accounts"))
             db.update("DELETE FROM "+table+" WHERE user_id=?",owner);
         db.update("DELETE FROM users WHERE id=?",owner);
     }

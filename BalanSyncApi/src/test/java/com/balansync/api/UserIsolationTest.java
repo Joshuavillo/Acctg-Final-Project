@@ -81,6 +81,49 @@ class UserIsolationTest {
         assertTrue(repaired.path("accounts").toString().contains("Petty Cash"));
     }
 
+    @Test void referenceAccountsAreAddedOnceWithoutReplacingExistingAccountsOrEntries() throws Exception {
+        User user = register();
+        var savedEntries = request(post("/entries"), user.token(),
+                Map.of("entries", new Object[]{entry("Cash")}), 200);
+        // Simulate a book created with the original 17-account chart.
+        db.update("DELETE FROM accounting_accounts WHERE user_id=? AND number IN "
+                + "('103','106','152','153','154','155','156','203','205','206',"
+                + "'501','502','504','505','506','507','508','512')", user.id());
+        assertEquals(17, db.queryForObject("SELECT COUNT(*) FROM accounting_accounts WHERE user_id=?", Integer.class, user.id()));
+        // Preserve a reused reference number and an inactive account with an equivalent title.
+        db.update("INSERT INTO accounting_accounts(user_id,number,name,type,category,normal_balance) VALUES "
+                + "(?,'103','Custom reserve','Asset','Custom classification','Credit'),"
+                + "(?,'9001','  accumulated   depreciation-equipment  ','Asset','Existing equipment','Credit')",
+                user.id(), user.id());
+        db.update("INSERT INTO user_settings(user_id,setting_key,setting_value) VALUES(?,'accountActive.9001','false')", user.id());
+        org.mockito.Mockito.clearInvocations(db);
+
+        var result = request(post("/auth/login"), null,
+                Map.of("identifier", user.name(), "password", PASSWORD), 200);
+        var session = result.path("session");
+        assertEquals(35, session.path("accounts").size());
+        assertEquals(1, accountInsertCount(), "Only the 16 missing accounts should be added in one write");
+        assertEquals(savedEntries, session.path("entries"), "Adding accounts must preserve journal entries");
+        var byNumber = new java.util.HashMap<String,JsonNode>();
+        session.path("accounts").forEach(account -> byNumber.put(account.path("number").asText(), account));
+        assertEquals("Custom reserve", byNumber.get("103").path("name").asText());
+        assertEquals("Custom classification", byNumber.get("103").path("category").asText());
+        assertFalse(byNumber.containsKey("152"), "An equivalent title under another number must be skipped");
+        assertEquals("  accumulated   depreciation-equipment  ", byNumber.get("9001").path("name").asText());
+        assertEquals("Existing equipment", byNumber.get("9001").path("category").asText());
+        assertFalse(byNumber.get("9001").path("active").asBoolean());
+        assertEquals("Prepaid Rent", byNumber.get("106").path("name").asText());
+        assertEquals("Credit", byNumber.get("154").path("normalBalance").asText());
+        assertEquals("Credit", byNumber.get("156").path("normalBalance").asText());
+        assertEquals("Other Expense", byNumber.get("508").path("category").asText());
+        assertEquals("Bad Debts Expense", byNumber.get("512").path("name").asText());
+
+        org.mockito.Mockito.clearInvocations(db);
+        var repeat = request(get("/me"), result.path("token").asText(), null, 200);
+        assertEquals(session, repeat);
+        assertEquals(0, accountInsertCount(), "Reloading must not add duplicates or rewrite existing accounts");
+    }
+
     private long accountInsertCount() {
         return org.mockito.Mockito.mockingDetails(db).getInvocations().stream()
             .filter(call -> call.getMethod().getName().equals("update") && call.getMethod().isVarArgs()

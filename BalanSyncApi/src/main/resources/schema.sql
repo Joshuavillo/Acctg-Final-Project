@@ -2,6 +2,11 @@
 -- Run with a migration user, then use a runtime user with only CRUD permissions.
 -- Owner/account constraints are installed on NEW tables only. This is not an
 -- ALTER migration for existing databases. Do not import orphaned legacy records.
+CREATE TABLE IF NOT EXISTS api_sync_receipts (
+ user_id BIGINT NOT NULL, operation_id CHAR(36) NOT NULL,
+ request_hash CHAR(64) NOT NULL, response_json MEDIUMTEXT NOT NULL,
+ PRIMARY KEY (user_id, operation_id)
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS users (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
  full_name VARCHAR(255) NOT NULL, username VARCHAR(191) NOT NULL UNIQUE,
