@@ -5,7 +5,11 @@ from pathlib import Path
 
 apk = Path(sys.argv[1])
 with zipfile.ZipFile(apk) as archive:
-    library = archive.read('lib/arm64-v8a/libsqlitejdbc.so')
+    library_path = 'lib/arm64-v8a/libsqlitejdbc.so'
+    if library_path not in archive.namelist():
+        native_entries = [name for name in archive.namelist() if name.endswith('.so')]
+        raise SystemExit(f'APK is missing {library_path}; packaged native libraries: {native_entries}')
+    library = archive.read(library_path)
     if library[:4] != b'\x7fELF' or int.from_bytes(library[18:20], 'little') != 183:
         raise SystemExit('APK SQLite library is not ARM64 ELF')
     native_jar = Path.home() / '.m2/repository/io/github/willena/sqlite-jdbc/3.53.4.0/sqlite-jdbc-3.53.4.0-natives-android.jar'
