@@ -1,0 +1,13 @@
+[
+  {"name":"org.sqlite.core.NativeDB", "allDeclaredFields":true, "allDeclaredMethods":true},
+  {"name":"org.sqlite.core.DB", "allDeclaredMethods":true},
+  {"name":"org.sqlite.Function", "allDeclaredFields":true, "allDeclaredMethods":true},
+  {"name":"org.sqlite.Function$Aggregate", "allDeclaredMethods":true},
+  {"name":"org.sqlite.Function$Window", "allDeclaredMethods":true},
+  {"name":"org.sqlite.Collation", "allDeclaredMethods":true},
+  {"name":"org.sqlite.core.DB$ProgressObserver", "allDeclaredMethods":true},
+  {"name":"org.sqlite.ProgressHandler", "allDeclaredMethods":true},
+  {"name":"org.sqlite.BusyHandler", "allDeclaredMethods":true},
+  {"name":"java.lang.Throwable", "methods":[{"name":"toString","parameterTypes":[]}]},
+  {"name":"[Z"}
+]

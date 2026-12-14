@@ -65,7 +65,7 @@
             <appIdentifier>com.balansync.mobile</appIdentifier>
             <attachList><list>storage</list></attachList>
             <nativeImageArgs><arg>--enable-url-protocols=https</arg></nativeImageArgs>
-            <resourcesList><list>.*mobile.css$</list><list>.*balansync.png$</list></resourcesList>
+            <resourcesList><list>.*mobile.css$</list><list>.*balansync.png$</list><list>sqlite-jdbc.properties</list><list>META-INF/maven/io.github.willena/sqlite-jdbc/.*</list></resourcesList>
             <releaseConfiguration>
               <appLabel>BalanSync</appLabel>
               <description>BalanSync online accounting</description>
@@ -88,8 +88,11 @@
       <build><plugins><plugin><groupId>com.gluonhq</groupId><artifactId>gluonfx-maven-plugin</artifactId>
         <configuration><nativeImageArgs>
           <arg>--enable-url-protocols=https</arg>
-          <!-- Export the driver's host resource during analysis; prepare-android.py packages the ARM64 Android library. -->
-          <arg>-Dorg.sqlite.lib.exportPath=${project.build.directory}/sqlite-analysis</arg>
+          <!-- The pinned Gluon compiler predates RuntimeJNIAccess. Supply equivalent JNI metadata instead of the driver's newer hosted feature. -->
+          <arg>--exclude-config</arg>
+          <arg>.*/sqlite-jdbc-.*[.]jar,META-INF/native-image/.*</arg>
+          <arg>-H:JNIConfigurationFiles=${project.basedir}/src/native/sqlite-jni-config.json</arg>
+          <arg>--initialize-at-run-time=org.sqlite</arg>
         </nativeImageArgs></configuration>
       </plugin></plugins></build>
     </profile>
