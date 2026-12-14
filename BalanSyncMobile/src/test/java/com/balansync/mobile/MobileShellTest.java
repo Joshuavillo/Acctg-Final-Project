@@ -190,6 +190,7 @@ class MobileShellTest {
             assertEquals(javafx.scene.paint.Color.WHITE,
                     ((javafx.scene.layout.BackgroundFill)((Button)shell.lookup("#adminOverview")).getBackground().getFills().get(0)).getFill());
             assertEquals("Admin overview", ((Label)shell.lookup("#adminSectionTitle")).getText());
+            assertEquals("Users, activity, and your cloud workspace.", ((Label)shell.lookup("#adminSectionSubtitle")).getText());
             assertSame(shell.lookup("#adminRefresh"), ((HBox)shell.lookup("#adminSectionHeading")).getChildren().get(1));
             assertNotNull(shell.lookup(".admin-intro-accent"));
             Button homeTab = (Button)shell.lookup("#mobileHome");
@@ -213,6 +214,7 @@ class MobileShellTest {
             assertFalse(shell.lookup("#adminUsers").isDisabled());
             click("#adminUsers");
             assertEquals("Users", ((Label)shell.lookup("#adminSectionTitle")).getText());
+            assertEquals("Manage user access and account status.", ((Label)shell.lookup("#adminSectionSubtitle")).getText());
             assertSame(shell.lookup("#adminRefresh"), ((HBox)shell.lookup("#adminSectionHeading")).getChildren().get(1));
             pending.get(1).complete(LocalBookStore.JSON.readTree("{\"users\":99,\"recentEvents\":[]}"));
             pending.get(2).complete(LocalBookStore.JSON.readTree("{\"items\":[{\"id\":5,\"username\":\"tester\",\"fullName\":\"Test User\",\"email\":\"test@example.com\",\"role\":\"USER\"}],\"total\":1,\"pageSize\":50}"));

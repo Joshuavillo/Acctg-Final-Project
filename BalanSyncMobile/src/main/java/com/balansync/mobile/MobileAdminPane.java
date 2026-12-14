@@ -67,13 +67,17 @@ final class MobileAdminPane extends VBox {
         if (name.equals("Users") || name.equals("Activity logs")) paged(name.equals("Users"));
         else overview(name.equals("System status"));
     }
-    private HBox sectionHeading(String title, Button refresh) {
+    private HBox sectionHeading(String title, String subtitle, Button refresh) {
         Label heading = text(title, "page-title");
         heading.setId("adminSectionTitle");
-        HBox row = new HBox(10, heading, refresh);
+        Label description = text(subtitle, "muted");
+        description.setId("adminSectionSubtitle");
+        VBox copy = new VBox(4, heading, description);
+        copy.setMinWidth(0);
+        HBox row = new HBox(12, copy, refresh);
         row.setId("adminSectionHeading");
-        row.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(heading, Priority.ALWAYS);
+        row.setAlignment(Pos.TOP_LEFT);
+        HBox.setHgrow(copy, Priority.ALWAYS);
         return row;
     }
     private final class DataArea extends VBox {
@@ -133,8 +137,8 @@ final class MobileAdminPane extends VBox {
             }
         }, () -> refresh.setDisable(area.busy));
         refresh.setOnAction(e -> load.run());
-        section.getChildren().setAll(sectionHeading(system ? "System status" : "Admin overview", refresh),
-                text(system ? "Live cloud service information." : "Users, activity, and your cloud workspace.", "muted"), area);
+        section.getChildren().setAll(sectionHeading(system ? "System status" : "Admin overview",
+                system ? "Live cloud service information." : "Users, activity, and your cloud workspace.", refresh), area);
         load.run();
     }
     private void paged(boolean users) {
@@ -172,7 +176,8 @@ final class MobileAdminPane extends VBox {
         search.setOnAction(e -> find.fire());
         previous.setOnAction(e -> { page[0] = Math.max(0, page[0] - 1); load.run(); });
         next.setOnAction(e -> { page[0]++; load.run(); });
-        section.getChildren().setAll(sectionHeading(users ? "Users" : "Activity logs", refresh),
+        section.getChildren().setAll(sectionHeading(users ? "Users" : "Activity logs",
+                users ? "Manage user access and account status." : "Review account and administrator activity.", refresh),
                 search, filter, find, area, paging);
         load.run();
     }

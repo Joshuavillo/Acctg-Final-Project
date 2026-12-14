@@ -56,7 +56,7 @@
 .admin-tab-selected { -fx-background-color: white; -fx-text-fill: #123D2D; -fx-font-weight: bold; }
 .admin-data-area { -fx-border-color: #DDE6E1; -fx-padding: 12; }
 .admin-value { -fx-background-color: #F3F9F5; -fx-padding: 6; -fx-background-radius: 10; }
-.admin-refresh { -fx-min-height: 36; -fx-padding: 6 12; }
+.admin-refresh { -fx-min-height: 30; -fx-padding: 4 10; }
 .admin-refresh-icon { -fx-fill: transparent; -fx-stroke: #176B45; -fx-stroke-width: 2; -fx-stroke-line-cap: round; -fx-stroke-line-join: round; }
 .admin-section-heading { -fx-alignment: center-left; }
 .admin-section-heading .page-title { -fx-wrap-text: true; }
