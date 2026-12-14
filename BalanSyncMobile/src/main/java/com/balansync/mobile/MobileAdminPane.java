@@ -18,7 +18,7 @@ final class MobileAdminPane extends VBox {
     private final Consumer<Throwable> denied;
     private final Consumer<Boolean> mutationLock;
     private final VBox section = new VBox(14);
-    private final FlowPane navigation = new FlowPane(8, 8);
+    private final HBox navigation = new HBox(4);
     private int generation;
     private boolean active = true, mutating;
 
@@ -27,10 +27,27 @@ final class MobileAdminPane extends VBox {
         setMinWidth(0); setId("mobileAdminConsole");
         navigation.getStyleClass().add("admin-navigation");
         for (String name : List.of("Overview", "Users", "Activity logs", "System status")) {
-            Button tab = button(name, "admin" + name.replace(" ", ""), "admin-tab");
+            String label = switch (name) {
+                case "Activity logs" -> "Activity";
+                case "System status" -> "Status";
+                default -> name;
+            };
+            Button tab = button(label, "admin" + name.replace(" ", ""), "admin-tab");
+            tab.setUserData(name);
+            tab.setAccessibleText(name);
+            tab.setTooltip(new Tooltip(name));
+            tab.setWrapText(false);
+            tab.setMinWidth(0);
+            tab.setPrefWidth(1);
+            tab.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(tab, Priority.ALWAYS);
             tab.setOnAction(e -> show(name)); navigation.getChildren().add(tab);
         }
-        getChildren().addAll(text("ADMINISTRATION", "small"), navigation, section); show("Overview");
+        VBox intro = new VBox(5, text("ADMIN CONSOLE", "admin-kicker"),
+                text("Manage your workspace", "page-title"),
+                text("Review access, activity, and service health.", "muted"));
+        intro.getStyleClass().add("admin-intro");
+        getChildren().addAll(intro, navigation, section); show("Overview");
     }
     void dispose() { active = false; ++generation; }
     private void show(String name) {
@@ -38,7 +55,7 @@ final class MobileAdminPane extends VBox {
         ++generation;
         for (Node node : navigation.getChildren()) {
             node.getStyleClass().remove("admin-tab-selected");
-            if (((Button)node).getText().equals(name)) node.getStyleClass().add("admin-tab-selected");
+            if (name.equals(((Button)node).getUserData())) node.getStyleClass().add("admin-tab-selected");
         }
         section.getChildren().setAll(text(name.equals("Overview") ? "Admin overview" : name, "page-title"));
         if (name.equals("Users") || name.equals("Activity logs")) paged(name.equals("Users"));

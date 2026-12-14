@@ -113,7 +113,7 @@ public final class MobileShell extends BorderPane {
         if (book == null) return;
         dataPage = true;
         currentPage = this::showHome;
-        showHeader("Overview"); showNavigation(true);
+        showHeader("Overview"); showNavigation("mobileHome");
         VBox greeting = new VBox(6, label("Good day, " + book.displayName() + "!", "page-title"),
                 label(service.isDemo() ? "A quick look at your sample books." : "A quick look at your saved books.", "muted"));
         greeting.getStyleClass().add("greeting");
@@ -136,7 +136,7 @@ public final class MobileShell extends BorderPane {
         if (book == null) return;
         dataPage = true;
         currentPage = this::showJournal;
-        showHeader("Journal entries"); showNavigation(false);
+        showHeader("Journal entries"); showNavigation("mobileJournal");
         TextField search = new TextField(journalSearch); search.setId("mobileJournalSearch");
         search.setPromptText("Search entries or accounts");
         search.setAccessibleText("Search journal entries"); search.setMinWidth(0);
@@ -166,7 +166,7 @@ public final class MobileShell extends BorderPane {
         dataPage = true;
         currentPage = () -> book.entries().stream().filter(e -> e.number().equals(entry.number())).findFirst()
                 .ifPresentOrElse(e -> showEntry(e, fromJournal), this::showJournal);
-        showHeader("Entry details"); showNavigation(!fromJournal);
+        showHeader("Entry details"); showNavigation(fromJournal ? "mobileJournal" : "mobileHome");
         Button back = button("‹ Back", "mobileEntryBack", "secondary"); back.setMaxWidth(120);
         back.setOnAction(event -> { if (fromJournal) showJournal(); else showHome(); });
         Label title = label(entry.description(), "page-title"); title.setId("mobileEntryDescription");
@@ -189,20 +189,22 @@ public final class MobileShell extends BorderPane {
     private void showHeader(String title) {
         Label name = label("BalanSync", "header-brand");
         Button logout = button("Sign out", "mobileSignOut", "text-button");
-        logout.setOnAction(event -> { ++requestVersion; service.signOut(); book = null; journalSearch = ""; showLogin(); });
+        logout.setOnAction(event -> signOut());
         VBox header = new VBox(2, row(name, logout));
         if (service.isDemo()) header.getChildren().add(label(title + " · Sample data · Read-only", "small"));
         else {
             Button refresh = button(service.usesLocalStorage() ? "Sync" : "Refresh", "mobileRefresh", "primary");
             refresh.setDisable(syncing);
-            Label status = label(service.usesLocalStorage() ? service.syncStatus() : title, "sync-status"); status.setId("mobileSyncStatus");
+            String statusText = title.equals("Admin console") && !service.usesLocalStorage()
+                    ? "Online" : service.usesLocalStorage() ? service.syncStatus() : title;
+            Label status = label(statusText, "sync-status"); status.setId("mobileSyncStatus");
             refresh.setOnAction(event -> refresh(status, refresh));
             header.getChildren().add(row(status, refresh));
             if (service.hasSyncConflict()) {
                 Button review = button("Review sync conflict", "mobileReviewSync", "secondary");
                 review.setOnAction(e -> showSyncReview()); header.getChildren().add(review);
             }
-            if (service.isAdmin()) {
+            if (service.isAdmin() && !title.equals("Admin console")) {
                 Button admin = button("Admin console", "mobileAdmin", "text-button"); admin.setOnAction(e -> showAdmin());
                 header.getChildren().add(admin);
             }
@@ -210,9 +212,13 @@ public final class MobileShell extends BorderPane {
         header.getStyleClass().add("app-header"); setTop(header);
     }
 
-    private void showNavigation(boolean homeSelected) {
-        Button home = button("Home", "mobileHome", homeSelected ? "nav-selected" : "nav-button");
-        Button journal = button("Journal", "mobileJournal", homeSelected ? "nav-button" : "nav-selected");
+    private void signOut() {
+        ++requestVersion; service.signOut(); book = null; journalSearch = ""; showLogin();
+    }
+
+    private void showNavigation(String selectedId) {
+        Button home = button("Home", "mobileHome", "nav-button");
+        Button journal = button("Journal", "mobileJournal", "nav-button");
         home.setOnAction(event -> showHome()); journal.setOnAction(event -> showJournal());
         HBox nav = new HBox(8, home, journal); nav.setId("mobileNavigation"); nav.getStyleClass().add("navigation");
         if (!service.isDemo()) {
@@ -220,8 +226,72 @@ public final class MobileShell extends BorderPane {
             Button reports = button("Reports", "mobileReports", "nav-button"); reports.setOnAction(e -> showReports());
             nav.getChildren().addAll(accounts, reports);
         }
+        Button account = button("Account", "mobileAccount", "nav-button"); account.setOnAction(e -> showAccount());
+        Button settings = button("Settings", "mobileSettings", "nav-button"); settings.setOnAction(e -> showSettings());
+        nav.getChildren().addAll(account, settings);
         for (Node node : nav.getChildren()) { Button tab = (Button) node; tab.setMinWidth(0); tab.setPrefWidth(1); HBox.setHgrow(tab, Priority.ALWAYS); }
+        if (selectedId != null) {
+            for (Node node : nav.getChildren()) {
+                Button tab = (Button)node;
+                tab.getStyleClass().remove("nav-button");
+                tab.getStyleClass().add(selectedId.equals(tab.getId()) ? "nav-selected" : "nav-button");
+            }
+        }
         setBottom(nav);
+    }
+
+    private void showAccount() {
+        if (book == null) return;
+        dataPage = false;
+        currentPage = this::showAccount;
+        showHeader("Account"); showNavigation("mobileAccount");
+        VBox identity = card(label("SIGNED-IN ACCOUNT", "small"),
+                label(book.displayName(), "section-title"),
+                label(service.isAdmin() ? "Administrator access" : "Standard account", "demo-badge"));
+        VBox profile = card(label("Profile", "section-title"),
+                label(service.isDemo()
+                        ? "This sample profile is read-only."
+                        : "To change your profile details or password, use the Windows app.", "muted"));
+        VBox security = card(label("Books on this device", "section-title"),
+                label(service.usesLocalStorage()
+                        ? "Your local books are encrypted and unlock with your account password."
+                        : service.isDemo() ? "Sample books are temporary and are not saved."
+                                : "Books are loaded from your online account.", "muted"));
+        Button logout = button("Sign out", "mobileAccountSignOut", "secondary");
+        logout.setOnAction(e -> signOut());
+        showContent(new VBox(14, label("Account", "page-title"), identity, profile, security, logout));
+    }
+
+    private void showSettings() {
+        if (book == null) return;
+        dataPage = false;
+        currentPage = this::showSettings;
+        showHeader("Settings"); showNavigation("mobileSettings");
+        VBox appearance = card(label("Appearance", "section-title"),
+                label("BalanSync green", "demo-badge"),
+                label("The app uses its green leaf theme throughout.", "muted"));
+        VBox sync = new VBox(10, label("Books and sync", "section-title"),
+                label(service.usesLocalStorage()
+                        ? "Changes stay encrypted on this device until you sync. Uploads never run automatically."
+                        : service.isDemo() ? "Demo books are read-only and are not synced."
+                                : "Refresh to load the latest books from your account.", "muted"));
+        sync.getStyleClass().add("card");
+        if (!service.isDemo()) {
+            Label status = label(service.usesLocalStorage() ? service.syncStatus() : "Online", "sync-status");
+            status.setId("mobileSettingsSyncStatus");
+            Button refresh = button(service.usesLocalStorage() ? "Sync now" : "Refresh books",
+                    "mobileSettingsRefresh", "primary");
+            refresh.setOnAction(e -> refresh(status, refresh));
+            sync.getChildren().addAll(status, refresh);
+            if (service.hasSyncConflict()) {
+                Button review = button("Review sync conflict", "mobileSettingsReviewSync", "secondary");
+                review.setOnAction(e -> showSyncReview());
+                sync.getChildren().add(review);
+            }
+        }
+        VBox privacy = card(label("Privacy and security", "section-title"),
+                label("Sign out to close this session. Encrypted local books remain on this device until its app data is cleared.", "muted"));
+        showContent(new VBox(14, label("Settings", "page-title"), appearance, sync, privacy));
     }
 
     private void showContent(VBox content) {
@@ -382,8 +452,11 @@ public final class MobileShell extends BorderPane {
         if (!service.isAdmin()) return;
         dataPage = false;
         currentPage = this::showAdmin;
-        showHeader("Admin console"); showNavigation(false);
-        for (Node node : ((HBox)getBottom()).getChildren()) { node.getStyleClass().remove("nav-selected"); node.getStyleClass().add("nav-button"); }
+        showHeader("Admin console"); showNavigation(null);
+        for (Node node : ((HBox)getBottom()).getChildren()) {
+            node.getStyleClass().remove("nav-selected");
+            if (!node.getStyleClass().contains("nav-button")) node.getStyleClass().add("nav-button");
+        }
         MobileAdminPane pane = new MobileAdminPane(service, failure -> {
             if (failure instanceof ApiBookService.ApiFailure api && api.expired()) {
                 service.signOut(); book = null; showLogin("", api.getMessage());
@@ -431,7 +504,7 @@ public final class MobileShell extends BorderPane {
 
     private void showEntryForm(BookSnapshot.Entry original) {
         dataPage = false;
-        showHeader(original == null ? "New entry" : "Edit entry"); showNavigation(false);
+        showHeader(original == null ? "New entry" : "Edit entry"); showNavigation("mobileJournal");
         Node sync = lookup("#mobileRefresh"); if (sync != null) sync.setDisable(true);
         DatePicker date = new DatePicker(original == null ? LocalDate.now() : original.date());
         date.setId("mobileEntryDate"); date.setEditable(false); date.setMaxWidth(Double.MAX_VALUE);
@@ -500,7 +573,7 @@ public final class MobileShell extends BorderPane {
     private void showAccounts() {
         dataPage = true;
         currentPage = this::showAccounts;
-        showHeader("Chart of accounts"); showNavigation(false); selectTab("mobileAccounts");
+        showHeader("Chart of accounts"); showNavigation("mobileAccounts");
         VBox content = new VBox(12, label("Accounts and ledgers", "page-title"));
         for (BookSnapshot.Account account : book.accounts()) {
             Button open = button(account + "\n" + account.type() + " · " + (account.active() ? "Active" : "Inactive")
@@ -514,7 +587,7 @@ public final class MobileShell extends BorderPane {
     private void showLedger(BookSnapshot.Account account) {
         dataPage = true;
         currentPage = () -> showLedger(account);
-        showHeader("General ledger"); showNavigation(false); selectTab("mobileAccounts");
+        showHeader("General ledger"); showNavigation("mobileAccounts");
         Button back = button("Back to accounts", "mobileLedgerBack", "secondary"); back.setOnAction(e -> showAccounts());
         VBox content = new VBox(12, back, label(account.toString(), "page-title"),
                 metric("Balance (" + account.normalBalance() + " normal)", money(book.normalBalance(account))));
@@ -528,7 +601,7 @@ public final class MobileShell extends BorderPane {
     private void showReports() {
         dataPage = true;
         currentPage = this::showReports;
-        showHeader("Reports"); showNavigation(false); selectTab("mobileReports");
+        showHeader("Reports"); showNavigation("mobileReports");
         BigDecimal revenue = book.typeBalance("Revenue"), expense = book.typeBalance("Expense"), profit = revenue.subtract(expense);
         BigDecimal assets = book.typeBalance("Asset"), liabilities = book.typeBalance("Liability"), equity = book.typeBalance("Equity");
         VBox trial = card(label("Trial balance", "section-title"));
@@ -584,13 +657,6 @@ public final class MobileShell extends BorderPane {
 
     private static TextField input(String id, String prompt) {
         TextField field = new TextField(); field.setId(id); field.setPromptText(prompt); field.setMinWidth(0); return field;
-    }
-
-    private void selectTab(String id) {
-        for (Node node : ((HBox)getBottom()).getChildren()) {
-            node.getStyleClass().removeAll("nav-selected", "nav-button");
-            node.getStyleClass().add(id.equals(node.getId()) ? "nav-selected" : "nav-button");
-        }
     }
 
     private Button entryRow(BookSnapshot.Entry entry, boolean fromJournal) {

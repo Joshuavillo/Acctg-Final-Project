@@ -178,8 +178,20 @@ class MobileShellTest {
         });
         onFx(() -> {
             click("#mobileAdmin"); assertFalse(shell.isDisabled());
+            assertNull(shell.lookup("#mobileAdmin"));
             assertFalse(shell.lookup("#adminUsers").isDisabled()); assertFalse(shell.lookup("#mobileHome").isDisabled());
             assertNotNull(shell.lookup("#adminDataRows"));
+            assertInstanceOf(HBox.class, shell.lookup(".admin-navigation"));
+            assertEquals(4, ((HBox)shell.lookup(".admin-navigation")).getChildren().size());
+            assertEquals("Activity", ((Button)shell.lookup("#adminActivitylogs")).getText());
+            assertEquals("Activity logs", ((Button)shell.lookup("#adminActivitylogs")).getAccessibleText());
+            assertFalse(((Button)shell.lookup("#adminActivitylogs")).isWrapText());
+            assertEquals("Online", ((Label)shell.lookup("#mobileSyncStatus")).getText());
+            assertEquals(javafx.scene.paint.Color.WHITE,
+                    ((javafx.scene.layout.BackgroundFill)((Button)shell.lookup("#adminOverview")).getBackground().getFills().get(0)).getFill());
+            layout(320, 844);
+            for (Node tab : ((HBox)shell.lookup(".admin-navigation")).getChildren())
+                assertTrue(tab.getBoundsInParent().getWidth() >= 40, "Admin tabs must fit the single-row navigation.");
             pending.get(0).complete(LocalBookStore.JSON.readTree("{\"users\":7,\"sessions\":2,\"recentEvents\":[]}")); return null;
         });
         final Node[] firstRow = new Node[1];
@@ -205,6 +217,48 @@ class MobileShellTest {
             assertNotNull(shell.lookup("#adminAccess-5")); assertTrue(shell.lookup("#adminAccess-5").isDisabled());
             assertFalse(shell.lookup("#adminActivitylogs").isDisabled());
             click("#mobileHome"); assertNull(shell.lookup("#mobileAdminConsole")); return null;
+        });
+    }
+
+    @Test void accountAndSettingsTabsShowUsefulSessionAndSyncControls() throws Exception {
+        OnlineService service = new OnlineService();
+        signInOnline(service);
+        onFx(() -> {
+            for (int width : new int[]{320, 390, 768}) {
+                layout(width, 844);
+                assertNotNull(shell.lookup("#mobileAccount"));
+                assertNotNull(shell.lookup("#mobileSettings"));
+            }
+            assertTrue(shell.lookup("#mobileHome").getStyleClass().contains("nav-selected"));
+            assertEquals(javafx.scene.paint.Color.web("#123D2D"),
+                    ((javafx.scene.layout.BackgroundFill)((HBox)shell.lookup("#mobileNavigation")).getBackground().getFills().get(0)).getFill());
+            click("#mobileAccount");
+            assertTrue(shell.lookup("#mobileAccount").getStyleClass().contains("nav-selected"));
+            assertEquals(javafx.scene.paint.Color.WHITE,
+                    ((javafx.scene.layout.BackgroundFill)((Button)shell.lookup("#mobileAccount")).getBackground().getFills().get(0)).getFill());
+            layout(390, 844); snapshot("account-phone.png");
+            VBox accountContent = (VBox)((VBox)((ScrollPane)shell.lookup("#mobileScroll")).getContent())
+                    .getChildren().get(0);
+            assertEquals("Account", ((Label)accountContent.getChildren().get(0)).getText());
+            VBox identity = (VBox)accountContent.getChildren().get(1);
+            assertEquals("Online Tester", ((Label)identity.getChildren().get(1)).getText());
+            assertNotNull(shell.lookup("#mobileAccountSignOut"));
+            click("#mobileSettings");
+            assertTrue(shell.lookup("#mobileSettings").getStyleClass().contains("nav-selected"));
+            assertNotNull(shell.lookup("#mobileSettingsSyncStatus"));
+            assertNotNull(shell.lookup("#mobileSettingsRefresh"));
+            assertNull(shell.lookup("#mobileSettingsReviewSync"));
+            snapshot("settings-phone.png");
+            ((Button)shell.lookup("#mobileSettingsRefresh")).fire();
+            return null;
+        });
+        onFx(() -> {
+            assertEquals(1, service.refreshes);
+            assertNotNull(shell.lookup("#mobileSettings"));
+            VBox settingsContent = (VBox)((VBox)((ScrollPane)shell.lookup("#mobileScroll")).getContent())
+                    .getChildren().get(0);
+            assertEquals("Settings", ((Label)settingsContent.getChildren().get(0)).getText());
+            return null;
         });
     }
 

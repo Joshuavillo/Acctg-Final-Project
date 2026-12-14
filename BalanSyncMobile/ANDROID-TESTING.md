@@ -28,6 +28,8 @@ Additional device checks for this update:
   and offline sessions must not have admin access. Check suspension and revocation
   only on a disposable account and verify the audit reason.
 - Refresh each admin section: navigation stays usable and existing rows remain.
+- Confirm admin tabs stay on one row, and bottom navigation stays green with the
+  active tab highlighted white. Check Account and Settings on narrow phone widths.
 - Confirm Login/Create Account branding on phone, landscape, tablet, and with keyboard.
 - Verify the packaged encrypted SQLite library loads after a cold launch. This
   cannot be proven by Windows JVM tests.

@@ -14,6 +14,8 @@ MySQL credentials or connect directly to TiDB.
 - Chart of accounts and per-account ledger postings.
 - All-date income statement, financial position, and trial balance.
 - Phone layouts with the supplied BalanSync logo and bottom navigation.
+- Account summary and settings screens for session, encrypted local books, and
+  manual sync status; the selected bottom-navigation item is highlighted in white.
 - Asynchronous HTTPS networking, bounded responses, no redirect following,
   and no application-level automatic write retries.
 - In-memory session tokens, sign-out revocation, and expired-session handling.
@@ -28,6 +30,7 @@ MySQL credentials or connect directly to TiDB.
 - Admin navigation and old data remain visible while only data areas refresh.
   Stale responses cannot replace another section. Failed refreshes disable user
   actions until fresh data is loaded. There is no Return to workspace button.
+- Single-row admin navigation and a styled overview header fit narrow screens.
 - Shared green leaf branding on Login and Create Account, stacked on phones and
   side-by-side on wider screens, with the desktop green/mint color scheme.
 
