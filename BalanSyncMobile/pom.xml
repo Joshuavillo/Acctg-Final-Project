@@ -10,6 +10,7 @@
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <main.class>com.balansync.mobile.MobileApp</main.class>
+    <sqlite.classifier></sqlite.classifier>
   </properties>
   <dependencyManagement>
     <dependencies>
@@ -20,7 +21,7 @@
   </dependencyManagement>
   <dependencies>
     <dependency>
-      <groupId>io.github.willena</groupId><artifactId>sqlite-jdbc</artifactId><version>3.53.4.0</version>
+      <groupId>io.github.willena</groupId><artifactId>sqlite-jdbc</artifactId><version>3.53.4.0</version><classifier>${sqlite.classifier}</classifier>
     </dependency>
     <dependency>
       <groupId>com.gluonhq.attach</groupId><artifactId>storage</artifactId><version>4.0.25</version>
@@ -81,7 +82,7 @@
   <profiles>
     <profile>
       <id>android</id>
-      <properties><gluonfx.target>android</gluonfx.target></properties>
+      <properties><gluonfx.target>android</gluonfx.target><sqlite.classifier>gluon22</sqlite.classifier></properties>
       <dependencies>
         <dependency><groupId>io.github.willena</groupId><artifactId>sqlite-jdbc</artifactId><version>3.53.4.0</version><classifier>natives-android</classifier><scope>runtime</scope></dependency>
       </dependencies>
@@ -89,8 +90,6 @@
         <configuration><nativeImageArgs>
           <arg>--enable-url-protocols=https</arg>
           <!-- The pinned Gluon compiler predates RuntimeJNIAccess. Supply equivalent JNI metadata instead of the driver's newer hosted feature. -->
-          <arg>--exclude-config</arg>
-          <arg>.*/sqlite-jdbc-.*[.]jar,META-INF/native-image/.*</arg>
           <arg>-H:JNIConfigurationFiles=${project.basedir}/src/native/sqlite-jni-config.json</arg>
           <arg>--initialize-at-run-time=org.sqlite</arg>
         </nativeImageArgs></configuration>

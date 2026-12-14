@@ -41,6 +41,10 @@ jobs:
           jdk: java17
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare SQLite metadata for the Android compiler
+        run: |
+          python3 BalanSyncMobile/tools/prepare-sqlite-native.py
+          mvn -B -ntp -f BalanSyncMobile/pom.xml org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file -Dfile="$GITHUB_WORKSPACE/BalanSyncMobile/target/android-sqlite/sqlite-jdbc-3.53.4.0-gluon22.jar" -DgroupId=io.github.willena -DartifactId=sqlite-jdbc -Dversion=3.53.4.0 -Dclassifier=gluon22 -Dpackaging=jar -DgeneratePom=false
       - name: Compile and package Android
         run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT mvn -B -ntp -f BalanSyncMobile/pom.xml -Pandroid gluonfx:build gluonfx:package
       - name: Apply branding and Android network settings
