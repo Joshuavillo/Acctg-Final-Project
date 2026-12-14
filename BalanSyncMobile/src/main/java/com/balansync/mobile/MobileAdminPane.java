@@ -63,9 +63,18 @@ final class MobileAdminPane extends VBox {
             node.getStyleClass().remove("admin-tab-selected");
             if (name.equals(((Button)node).getUserData())) node.getStyleClass().add("admin-tab-selected");
         }
-        section.getChildren().setAll(text(name.equals("Overview") ? "Admin overview" : name, "page-title"));
+        section.getChildren().clear();
         if (name.equals("Users") || name.equals("Activity logs")) paged(name.equals("Users"));
         else overview(name.equals("System status"));
+    }
+    private HBox sectionHeading(String title, Button refresh) {
+        Label heading = text(title, "page-title");
+        heading.setId("adminSectionTitle");
+        HBox row = new HBox(10, heading, refresh);
+        row.setId("adminSectionHeading");
+        row.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(heading, Priority.ALWAYS);
+        return row;
     }
     private final class DataArea extends VBox {
         final ProgressIndicator progress = new ProgressIndicator();
@@ -102,9 +111,8 @@ final class MobileAdminPane extends VBox {
         }
     }
     private void overview(boolean system) {
-        section.getChildren().add(text(system ? "Live cloud service information." : "Users, activity, and your cloud workspace.", "muted"));
         DataArea area = new DataArea(system ? "Cloud connection" : "Workspace totals");
-        Button refresh = button("Refresh", "adminRefresh", "secondary");
+        Button refresh = refreshButton();
         Runnable load = () -> area.load("/admin/overview", data -> {
             area.rows.getChildren().clear();
             if (system) {
@@ -124,16 +132,10 @@ final class MobileAdminPane extends VBox {
                 if (data.path("recentEvents").isEmpty()) area.rows.getChildren().add(text("No activity recorded yet.", "muted"));
             }
         }, () -> refresh.setDisable(area.busy));
-        if (!system) {
-            SVGPath icon = new SVGPath();
-            icon.setContent("M20 11 A8 8 0 0 0 6 5 L4 7 M4 3 V7 H8 M4 13 A8 8 0 0 0 18 19 L20 17 M20 21 V17 H16");
-            icon.getStyleClass().add("admin-refresh-icon");
-            StackPane graphic = new StackPane(icon);
-            graphic.setMinSize(20, 20); graphic.setPrefSize(20, 20); graphic.setMaxSize(20, 20);
-            refresh.setGraphic(graphic); refresh.setGraphicTextGap(8);
-            refresh.getStyleClass().add("admin-refresh");
-        }
-        refresh.setOnAction(e -> load.run()); section.getChildren().addAll(refresh, area); load.run();
+        refresh.setOnAction(e -> load.run());
+        section.getChildren().setAll(sectionHeading(system ? "System status" : "Admin overview", refresh),
+                text(system ? "Live cloud service information." : "Users, activity, and your cloud workspace.", "muted"), area);
+        load.run();
     }
     private void paged(boolean users) {
         TextField search = new TextField(); search.setId("adminSearch"); search.setPromptText(users ? "Search name, username, or email" : "Search action, actor, or target"); search.setMinWidth(0);
@@ -141,7 +143,8 @@ final class MobileAdminPane extends VBox {
         ComboBox<String> filter = new ComboBox<>(); filter.setId("adminFilter");
         filter.getItems().addAll(users ? List.of("ALL", "ACTIVE", "SUSPENDED", "ADMIN") : List.of("ALL", "SUCCESS", "FAILED")); filter.setValue("ALL");
         filter.setMaxWidth(Double.MAX_VALUE);
-        Button find = button("Search / Refresh", "adminRefresh", "secondary");
+        Button find = button("Search", "adminSearchApply", "secondary");
+        Button refresh = refreshButton();
         Button previous = button("Previous", "adminPrevious", "secondary"), next = button("Next", "adminNext", "secondary");
         Label pageLabel = text("", "small");
         FlowPane paging = new FlowPane(8, 8, previous, next, pageLabel);
@@ -149,7 +152,7 @@ final class MobileAdminPane extends VBox {
         int[] page = {0}, loadedPage = {-1}; long[] total = {0}; int[] pageSize = {50};
         String[] appliedSearch = {""}, appliedFilter = {"ALL"};
         Runnable controls = () -> {
-            find.setDisable(area.busy); previous.setDisable(area.busy || page[0] == 0);
+            find.setDisable(area.busy); refresh.setDisable(area.busy); previous.setDisable(area.busy || page[0] == 0);
             next.setDisable(area.busy || !area.fresh || (page[0] + 1L) * pageSize[0] >= total[0]);
             for (Node node : area.rows.lookupAll(".admin-user-action")) node.setDisable(!area.fresh || area.busy);
         };
@@ -165,10 +168,25 @@ final class MobileAdminPane extends VBox {
             }, controls);
         };
         find.setOnAction(e -> { page[0] = 0; appliedSearch[0] = search.getText().strip(); appliedFilter[0] = filter.getValue(); load.run(); });
+        refresh.setOnAction(e -> load.run());
         search.setOnAction(e -> find.fire());
         previous.setOnAction(e -> { page[0] = Math.max(0, page[0] - 1); load.run(); });
         next.setOnAction(e -> { page[0]++; load.run(); });
-        section.getChildren().addAll(search, filter, find, area, paging); load.run();
+        section.getChildren().setAll(sectionHeading(users ? "Users" : "Activity logs", refresh),
+                search, filter, find, area, paging);
+        load.run();
+    }
+    private static Button refreshButton() {
+        Button refresh = button("Refresh", "adminRefresh", "secondary");
+        refresh.setWrapText(false);
+        SVGPath icon = new SVGPath();
+        icon.setContent("M20 11 A8 8 0 0 0 6 5 L4 7 M4 3 V7 H8 M4 13 A8 8 0 0 0 18 19 L20 17 M20 21 V17 H16");
+        icon.getStyleClass().add("admin-refresh-icon");
+        StackPane graphic = new StackPane(icon);
+        graphic.setMinSize(20, 20); graphic.setPrefSize(20, 20); graphic.setMaxSize(20, 20);
+        refresh.setGraphic(graphic); refresh.setGraphicTextGap(8);
+        refresh.getStyleClass().add("admin-refresh");
+        return refresh;
     }
     private VBox user(JsonNode user, DataArea area) {
         VBox card = value(user.path("fullName").asText(), user.path("username").asText());

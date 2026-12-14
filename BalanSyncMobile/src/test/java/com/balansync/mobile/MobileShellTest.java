@@ -189,6 +189,8 @@ class MobileShellTest {
             assertEquals("Online", ((Label)shell.lookup("#mobileSyncStatus")).getText());
             assertEquals(javafx.scene.paint.Color.WHITE,
                     ((javafx.scene.layout.BackgroundFill)((Button)shell.lookup("#adminOverview")).getBackground().getFills().get(0)).getFill());
+            assertEquals("Admin overview", ((Label)shell.lookup("#adminSectionTitle")).getText());
+            assertSame(shell.lookup("#adminRefresh"), ((HBox)shell.lookup("#adminSectionHeading")).getChildren().get(1));
             assertNotNull(shell.lookup(".admin-intro-accent"));
             Button homeTab = (Button)shell.lookup("#mobileHome");
             assertNotNull(homeTab.getGraphic());
@@ -210,6 +212,8 @@ class MobileShellTest {
             assertSame(firstRow[0],((VBox)shell.lookup("#adminDataRows")).getChildren().get(0));
             assertFalse(shell.lookup("#adminUsers").isDisabled());
             click("#adminUsers");
+            assertEquals("Users", ((Label)shell.lookup("#adminSectionTitle")).getText());
+            assertSame(shell.lookup("#adminRefresh"), ((HBox)shell.lookup("#adminSectionHeading")).getChildren().get(1));
             pending.get(1).complete(LocalBookStore.JSON.readTree("{\"users\":99,\"recentEvents\":[]}"));
             pending.get(2).complete(LocalBookStore.JSON.readTree("{\"items\":[{\"id\":5,\"username\":\"tester\",\"fullName\":\"Test User\",\"email\":\"test@example.com\",\"role\":\"USER\"}],\"total\":1,\"pageSize\":50}"));
             return null;
@@ -223,6 +227,12 @@ class MobileShellTest {
         onFx(() -> {
             assertNotNull(shell.lookup("#adminAccess-5")); assertTrue(shell.lookup("#adminAccess-5").isDisabled());
             assertFalse(shell.lookup("#adminActivitylogs").isDisabled());
+            click("#adminActivitylogs");
+            assertEquals("Activity logs", ((Label)shell.lookup("#adminSectionTitle")).getText());
+            assertSame(shell.lookup("#adminRefresh"), ((HBox)shell.lookup("#adminSectionHeading")).getChildren().get(1));
+            click("#adminSystemstatus");
+            assertEquals("System status", ((Label)shell.lookup("#adminSectionTitle")).getText());
+            assertSame(shell.lookup("#adminRefresh"), ((HBox)shell.lookup("#adminSectionHeading")).getChildren().get(1));
             click("#mobileHome"); assertNull(shell.lookup("#mobileAdminConsole")); return null;
         });
     }
