@@ -52,6 +52,18 @@ class ApiBookServiceTest {
 
     private static <T> T await(CompletionStage<T> stage) throws Exception { return stage.toCompletableFuture().get(5, TimeUnit.SECONDS); }
 
+    @Test void adminRoleIsOnlineOnlyAndRevocationRemovesAccess() throws Exception {
+        try (Server server = new Server(call -> call.path.equals("/auth/login")
+                ? new Reply(200, LOGIN.replace("\"token\":", "\"admin\":true,\"token\":"))
+                : new Reply(403, "{}")); ApiBookService api = server.client()) {
+            assertFalse(api.isAdmin()); await(api.signIn("Josh","test-password")); assertTrue(api.isAdmin());
+            assertThrows(ExecutionException.class, () -> await(api.admin("GET","/admin/overview",null)));
+            assertFalse(api.isAdmin()); int calls = server.calls.size();
+            assertThrows(ExecutionException.class, () -> await(api.admin("GET","/admin/users",null)));
+            assertEquals(calls,server.calls.size()); api.signOut(); assertFalse(api.isAdmin());
+        }
+    }
+
     @Test void authenticatesLoadsExactAmountsAndWritesServerEntryNumbers() throws Exception {
         ObjectMapper json = new ObjectMapper();
         try (Server server = new Server(call -> switch (call.path) {

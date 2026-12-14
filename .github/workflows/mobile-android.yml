@@ -51,6 +51,7 @@ jobs:
         run: |
           mkdir -p mobile-artifacts
           cp BalanSyncMobile/target/gluonfx/aarch64-android/gvm/*.apk mobile-artifacts/
+          python3 BalanSyncMobile/tools/verify-android.py mobile-artifacts/*.apk
           cp BalanSyncMobile/ANDROID-TESTING.md mobile-artifacts/
           cd mobile-artifacts
           sha256sum *.apk > SHA256SUMS.txt
@@ -68,6 +69,7 @@ jobs:
           name: Android-build-diagnostics-${{ github.run_number }}
           path: |
             BalanSyncMobile/target/surefire-reports/
+            BalanSyncMobile/target/previews/
             BalanSyncMobile/target/gluonfx/aarch64-android/gvm/log/
             BalanSyncMobile/target/gluonfx/log/
           if-no-files-found: ignore

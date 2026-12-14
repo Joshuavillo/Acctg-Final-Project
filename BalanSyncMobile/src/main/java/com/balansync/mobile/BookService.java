@@ -8,6 +8,14 @@ public interface BookService {
     CompletionStage<BookSnapshot> signIn(String email, String password);
     void signOut();
     default boolean isDemo() { return true; }
+    default boolean isAdmin() { return false; }
+    default boolean usesLocalStorage() { return false; }
+    default String syncStatus() { return "Online"; }
+    default boolean hasSyncConflict() { return false; }
+    record SyncReview(BookSnapshot cloud, BookSnapshot local, int pending, String revision, String queueHash) { }
+    default CompletionStage<SyncReview> reviewSync() { return unsupported(); }
+    default CompletionStage<BookSnapshot> resolveSync(SyncReview review) { return unsupported(); }
+    default CompletionStage<com.fasterxml.jackson.databind.JsonNode> admin(String method, String path, com.fasterxml.jackson.databind.JsonNode body) { return unsupported(); }
     default CompletionStage<Void> register(String name, String username, String email, String phone, String password) { return unsupported(); }
     default CompletionStage<String> requestPasswordReset(String email) { return unsupported(); }
     default CompletionStage<ResetVerification> verifyPasswordReset(String challenge, String code) { return unsupported(); }

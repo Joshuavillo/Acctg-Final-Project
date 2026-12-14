@@ -30,4 +30,20 @@
 .error { -fx-text-fill: #B32E2E; -fx-font-size: 13px; }
 .navigation .button { -fx-padding: 10 4; -fx-font-size: 12px; }
 .combo-box, .date-picker { -fx-min-height: 46; -fx-max-width: infinity; }
+.mobile-root, .scroll-pane, .scroll-pane > .viewport { -fx-background-color: #F8FBF9; }
+.primary, .nav-selected { -fx-background-color: #196B48; }
+.card { -fx-border-color: #CCE5D5; -fx-background-radius: 12; -fx-border-radius: 12; }
+.greeting { -fx-background-color: #F3F9F5; -fx-border-color: #CCE5D5; -fx-border-radius: 12; -fx-background-radius: 12; }
+.auth-brand-panel { -fx-background-color: linear-gradient(to bottom right, #123D2D, #196B48); -fx-background-radius: 14; }
+.auth-brand-words { -fx-padding: 20; }
+.auth-brand-title { -fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: white; }
+.auth-brand-text { -fx-text-fill: white; -fx-font-size: 13px; }
+.auth-leaf { -fx-fill: #BCE6D1; -fx-opacity: .16; }
+.auth-mark { -fx-fill: white; -fx-stroke: #DFF1E8; -fx-stroke-width: 1; }
+.sync-status { -fx-background-color: #E3F4EC; -fx-background-radius: 16; -fx-padding: 7 12; -fx-text-fill: #176B45; -fx-font-size: 12px; }
+.admin-navigation { -fx-background-color: #123D2D; -fx-padding: 10; -fx-background-radius: 12; }
+.admin-tab { -fx-background-color: transparent; -fx-text-fill: #E3F4EC; -fx-font-size: 12px; }
+.admin-tab-selected { -fx-background-color: #196B48; -fx-text-fill: white; -fx-font-weight: bold; }
+.admin-value { -fx-background-color: #F3F9F5; -fx-padding: 12; -fx-background-radius: 8; }
+.progress-indicator { -fx-progress-color: #196B48; }
 

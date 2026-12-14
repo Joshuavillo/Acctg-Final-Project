@@ -1,29 +1,63 @@
 # BalanSync Android testing
 
 This is an Android test build, not a Play Store release. It connects to the same
-online API as the Windows app. Internet access is required. Use a disposable test
-account first: edits and deletions affect that account's actual online records.
+online API as the Windows app. An online login first saves an encrypted local
+workspace. Book edits stay local until Sync is pressed; Sync affects the account's
+actual online records. Use a disposable test account first.
 
 ## Current status
 
-Native Android compilation and packaging succeeded in
-[build 3](https://github.com/Joshuavillo/Acctg-Final-Project/actions/runs/46817515442)
-on December 2, 2026. All 11 tests passed on Windows and Linux. On December 3,
-the downloaded APK passed signature, checksum, and ZIP alignment verification;
-its manifest confirms the BalanSync icon, internet permission, disabled backups,
-and disabled cleartext traffic. It targets ARM64, minimum API 21, target API 36.
+The December 14 source update adds encrypted SQLite offline books, manual Sync,
+offline sign-in, the protected admin console, localized admin loading, and shared
+Login/Create Account leaf branding. The previous build 4 below does not contain
+these changes. The new native build must pass before a replacement APK is ready.
 
-Local installer: `dist/android-test-3/BalanSync-Android-test.apk` (about 32.3 MiB).
+Additional device checks for this update:
+
+- Online login, save an entry, verify the cloud is unchanged until Sync.
+- Airplane mode, sign out, relaunch, sign in using both saved email and username.
+- Wrong offline password must fail; online authentication rejection must not unlock
+  the offline copy. A different account must not see these saved books.
+- Reconnect, sign in online, Sync, and verify exactly one cloud entry.
+- Queue a new entry, edit it, delete it, then Sync; verify remapped IDs and final state.
+- Interrupt Sync and retry; verify no duplicates and no lost local edits.
+- Change cloud books from Windows, then Sync on mobile; review the conflict before
+  applying local edits. A deleted cloud entry must pause rather than discard data.
+- Josh's online ADMIN session must show overview/users/logs/status. Ordinary users
+  and offline sessions must not have admin access. Check suspension and revocation
+  only on a disposable account and verify the audit reason.
+- Refresh each admin section: navigation stays usable and existing rows remain.
+- Confirm Login/Create Account branding on phone, landscape, tablet, and with keyboard.
+- Verify the packaged encrypted SQLite library loads after a cold launch. This
+  cannot be proven by Windows JVM tests.
+
+Do not uninstall an older build with pending local changes. Export/back up or sync
+them first. A different debug signing certificate may prevent an in-place update.
+
+Native Android compilation and packaging succeeded in
+[build 4](https://github.com/Joshuavillo/Acctg-Final-Project/actions/runs/47071420686)
+on December 3, 2026, at commit `72698c4`. All 15 tests passed on Windows and
+Linux. This update adds email-code password recovery. The downloaded APK passed
+signature, checksum, and ZIP alignment verification. It targets ARM64, minimum
+API 21, target API 36, and retains the BalanSync branding and HTTPS configuration.
+
+Local installer: `dist/android-test-4/BalanSync-Android-test.apk` (about 32.3 MiB).
 The GitHub artifact retains the original filename `BalanSync Mobile Preview.apk`;
 renaming it locally did not change its contents or signature.
-SHA-256: `1cc0870f05b839857530f619563fd75bf6c5d9865ecd8785983d280520612f8c`.
+SHA-256: `4ee2b5a251b8fae41c58d7bd8809bec8044755b8c2c268e5a78d59790c918788`.
 
-On December 3, 2026, the APK installed successfully over USB on a TECNO Camon 40
+On December 3, 2026, build 3 installed successfully over USB on a TECNO Camon 40
 Pro 5G (TECNO_CM7). A cold launch completed successfully, the process remained
 running, and a device screenshot confirmed the branded sign-in screen. The
 inspected startup logs showed no application crash. This is an installation and
 launch smoke test only: sign-in, shared records, keyboard, lifecycle, and the
 remaining checks below still need device testing.
+Build 4 has a different debug signing certificate and requires uninstalling
+build 3 before installation. This clears local app state and unsaved input;
+saved online records remain. Get the phone owner's permission before uninstalling.
+With the owner's authorization, build 4 was installed on the same TECNO on
+December 3. Its cold launch succeeded and the inspected app startup logs showed
+no crash. Recovery-screen interaction and real email delivery remain unverified.
 A desktop JAR is not an APK and cannot be installed on a phone.
 
 ## Build on GitHub

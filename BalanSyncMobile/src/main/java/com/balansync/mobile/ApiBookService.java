@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 
 /** HTTPS client with in-memory sessions, bounded responses, and no automatic write retries. */
 public final class ApiBookService implements BookService, AutoCloseable {
-    public static final String DEFAULT_URL = "https://balansync-api.onrender.com";
+    public static final String DEFAULT_URL = "https://balansync-api-production.up.railway.app";
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private final String base;
@@ -20,6 +20,20 @@ public final class ApiBookService implements BookService, AutoCloseable {
     });
     private volatile String token;
     private volatile long generation;
+    private volatile boolean administrator;
+    private volatile JsonNode signedInSession;
+    private volatile String signedInRevision;
+    String origin() { return base; }
+    JsonNode signedInSession() { return signedInSession.deepCopy(); }
+    String signedInRevision() { return signedInRevision; }
+    @Override public boolean isAdmin() { return administrator; }
+    @Override public CompletionStage<JsonNode> admin(String method, String path, JsonNode body) {
+        if (!administrator || !path.startsWith("/admin/"))
+            return CompletableFuture.failedFuture(new ApiFailure("Administrator access is required.", false, 403));
+        return authenticated(bearer -> request(method, path, body, bearer));
+    }
+    CompletionStage<JsonNode> syncSnapshot() { return authenticated(bearer -> request("GET", "/sync", null, bearer)); }
+    CompletionStage<JsonNode> syncOperation(JsonNode operation) { return authenticated(bearer -> request("POST", "/sync", operation, bearer)); }
 
     public ApiBookService(String url) { this(url, false); }
     // Only package-local tests can enable an unencrypted loopback endpoint.
@@ -38,7 +52,7 @@ public final class ApiBookService implements BookService, AutoCloseable {
 
     @Override public CompletionStage<BookSnapshot> signIn(String identifier, String password) {
         final long version;
-        synchronized (this) { version = ++generation; token = null; }
+        synchronized (this) { version = ++generation; token = null; administrator = false; signedInSession = null; }
         return async(() -> {
             checkVersion(version);
             JsonNode response = request("POST", "/auth/login", JSON.createObjectNode()
@@ -46,7 +60,7 @@ public final class ApiBookService implements BookService, AutoCloseable {
             String next = required(response, "token");
             BookSnapshot snapshot = snapshot(response.path("session"));
             synchronized (this) {
-                if (version == generation) { token = next; return snapshot; }
+                if (version == generation) { token = next; administrator = response.path("admin").asBoolean(false); signedInSession = response.path("session").deepCopy(); signedInRevision = response.path("syncRevision").asText(); return snapshot; }
             }
             try { request("POST", "/auth/logout", null, next); } catch (IOException ignored) { }
             throw new ApiFailure("Sign-in was cancelled. Please sign in again.", false);
@@ -118,7 +132,7 @@ public final class ApiBookService implements BookService, AutoCloseable {
 
     @Override public void signOut() {
         String previous;
-        synchronized (this) { previous = token; token = null; ++generation; }
+        synchronized (this) { previous = token; token = null; administrator = false; signedInSession = null; ++generation; }
         if (previous != null && !worker.isShutdown()) async(() -> {
             try { request("POST", "/auth/logout", null, previous); } catch (IOException ignored) { }
             return null;
@@ -135,7 +149,12 @@ public final class ApiBookService implements BookService, AutoCloseable {
             try {
                 T result = operation.run(bearer); checkVersion(version); return result;
             } catch (ApiFailure failure) {
-                if (failure.expired()) synchronized (this) { if (version == generation) { token = null; ++generation; } }
+                synchronized (this) {
+                    if (version == generation) {
+                        if (failure.status() == 403) administrator = false;
+                        if (failure.expired()) { token = null; administrator = false; signedInSession = null; ++generation; }
+                    }
+                }
                 throw failure;
             }
         });
@@ -151,7 +170,7 @@ public final class ApiBookService implements BookService, AutoCloseable {
             catch (ApiFailure e) { throw new CompletionException(e); }
             catch (Exception e) {
                 throw new CompletionException(new ApiFailure(
-                    "Could not contact the server. Check your connection. If you were saving, refresh your books before trying again.", false));
+                    "Could not contact the server. Check your connection and try again.", false, e instanceof IOException ? 0 : -1));
             }
         }, worker);
     }
@@ -170,7 +189,7 @@ public final class ApiBookService implements BookService, AutoCloseable {
                 try (OutputStream output = connection.getOutputStream()) { output.write(bytes); }
             }
             int status = connection.getResponseCode();
-            if (status == 401) throw new ApiFailure("Your session expired or the login details were incorrect. Please sign in again.", true);
+            if (status == 401) throw new ApiFailure("Your session expired or the login details were incorrect. Please sign in again.", true, 401);
             if (status >= 300 && status < 400) throw new ApiFailure("The server redirected this request. Please check the app's API address.", false);
             InputStream source = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
             byte[] bytes;
@@ -180,7 +199,8 @@ public final class ApiBookService implements BookService, AutoCloseable {
                 if (bytes.length > 8 * 1024 * 1024) throw new IOException("Response limit exceeded");
             }
             if (status >= 400) {
-                String message = status == 429 ? "Too many attempts. Please wait a few minutes."
+                String message = status == 403 ? "Access is no longer available. Sign in online to check your account."
+                        : status == 429 ? "Too many attempts. Please wait a few minutes."
                         : status >= 500 ? "The server is unavailable. Please try again shortly."
                         : "The request could not be completed. Check your details and refresh your books.";
                 if (status == 400 || status == 409) {
@@ -188,7 +208,7 @@ public final class ApiBookService implements BookService, AutoCloseable {
                         if (!detail.isBlank() && detail.length() <= 300) message = detail;
                     } catch (Exception ignored) { }
                 }
-                throw new ApiFailure(message, false);
+                throw new ApiFailure(message, false, status);
             }
             return bytes.length == 0 ? JSON.nullNode() : JSON.readTree(bytes);
         } finally { connection.disconnect(); }
@@ -205,11 +225,11 @@ public final class ApiBookService implements BookService, AutoCloseable {
                 required(node, "description"), required(node, "debitAccount"), required(node, "creditAccount"), node.path("amount").decimalValue());
     }
 
-    private static BookSnapshot snapshot(JsonNode node) throws IOException {
+    static BookSnapshot snapshot(JsonNode node) throws IOException {
         if (!node.path("entries").isArray() || !node.path("accounts").isArray()) throw new IOException("Invalid book response");
         List<BookSnapshot.Entry> entries = new ArrayList<>();
         for (JsonNode item : node.path("entries")) entries.add(entry(item));
-        entries.sort(Comparator.comparing(BookSnapshot.Entry::date).reversed().thenComparing(e -> entryId(e), Comparator.reverseOrder()));
+        entries.sort(Comparator.comparing(BookSnapshot.Entry::date).reversed().thenComparing(BookSnapshot.Entry::number, Comparator.reverseOrder()));
         List<BookSnapshot.Account> accounts = new ArrayList<>();
         for (JsonNode item : node.path("accounts")) accounts.add(new BookSnapshot.Account(required(item, "number"),
                 required(item, "name"), required(item, "type"), required(item, "normalBalance"), item.path("active").asBoolean()));
@@ -220,7 +240,11 @@ public final class ApiBookService implements BookService, AutoCloseable {
     @FunctionalInterface private interface Authenticated<T> { T run(String bearer) throws Exception; }
     public static final class ApiFailure extends IOException {
         private final boolean expired;
-        ApiFailure(String message, boolean expired) { super(message); this.expired = expired; }
+        private final int status;
+        ApiFailure(String message, boolean expired) { this(message, expired, -1); }
+        ApiFailure(String message, boolean expired, int status) { super(message); this.expired = expired; this.status = status; }
         public boolean expired() { return expired; }
+        public int status() { return status; }
+        public boolean unavailable() { return status == 0 || status >= 500; }
     }
 }

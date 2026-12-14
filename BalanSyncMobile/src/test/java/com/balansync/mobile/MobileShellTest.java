@@ -127,7 +127,7 @@ class MobileShellTest {
         javax.imageio.ImageIO.write(buffered, "png", directory.resolve(filename).toFile());
     }
 
-    private static final class OnlineService implements BookService {
+    private static class OnlineService implements BookService {
         BookSnapshot book = new BookSnapshot("Online Tester", java.util.List.of(), java.util.List.of(
                 new BookSnapshot.Account("100", "Cash", "Asset", "Debit", true),
                 new BookSnapshot.Account("400", "Service Revenue", "Revenue", "Credit", true)));
@@ -161,6 +161,66 @@ class MobileShellTest {
             submitted = entry; existing = edit; saves++; pendingSave = new CompletableFuture<>(); return pendingSave;
         }
         public CompletionStage<Void> delete(BookSnapshot.Entry entry) { deletions++; return CompletableFuture.completedFuture(null); }
+    }
+
+    @Test void adminRefreshKeepsNavigationAndExistingRowsAndIgnoresLateResponses() throws Exception {
+        var pending = new java.util.ArrayList<CompletableFuture<com.fasterxml.jackson.databind.JsonNode>>();
+        OnlineService service = new OnlineService() {
+            @Override public boolean isAdmin() { return true; }
+            @Override public CompletionStage<com.fasterxml.jackson.databind.JsonNode> admin(String method, String path, com.fasterxml.jackson.databind.JsonNode body) {
+                var future = new CompletableFuture<com.fasterxml.jackson.databind.JsonNode>(); pending.add(future); return future;
+            }
+        };
+        onFx(() -> {
+            shell = new MobileShell(service); new Scene(shell,390,844); layout(390,844);
+            ((TextField)shell.lookup("#mobileEmail")).setText("Josh");
+            ((PasswordField)shell.lookup("#mobilePassword")).setText("test-password"); click("#mobileSignIn"); return null;
+        });
+        onFx(() -> {
+            click("#mobileAdmin"); assertFalse(shell.isDisabled());
+            assertFalse(shell.lookup("#adminUsers").isDisabled()); assertFalse(shell.lookup("#mobileHome").isDisabled());
+            assertNotNull(shell.lookup("#adminDataRows"));
+            pending.get(0).complete(LocalBookStore.JSON.readTree("{\"users\":7,\"sessions\":2,\"recentEvents\":[]}")); return null;
+        });
+        final Node[] firstRow = new Node[1];
+        onFx(() -> {
+            for (int width : new int[]{320,390,768,1200}) layout(width,844);
+            layout(390,844); snapshot("admin-overview-phone.png");
+            firstRow[0] = ((VBox)shell.lookup("#adminDataRows")).getChildren().get(0);
+            click("#adminRefresh");
+            assertSame(firstRow[0],((VBox)shell.lookup("#adminDataRows")).getChildren().get(0));
+            assertFalse(shell.lookup("#adminUsers").isDisabled());
+            click("#adminUsers");
+            pending.get(1).complete(LocalBookStore.JSON.readTree("{\"users\":99,\"recentEvents\":[]}"));
+            pending.get(2).complete(LocalBookStore.JSON.readTree("{\"items\":[{\"id\":5,\"username\":\"tester\",\"fullName\":\"Test User\",\"email\":\"test@example.com\",\"role\":\"USER\"}],\"total\":1,\"pageSize\":50}"));
+            return null;
+        });
+        onFx(() -> {
+            assertNotNull(shell.lookup("#adminSearch")); assertNotNull(shell.lookup("#adminAccess-5"));
+            layout(320,844); snapshot("admin-users-phone.png");
+            click("#adminRefresh"); assertTrue(shell.lookup("#adminAccess-5").isDisabled());
+            pending.get(3).completeExceptionally(new ApiBookService.ApiFailure("Offline",false,0)); return null;
+        });
+        onFx(() -> {
+            assertNotNull(shell.lookup("#adminAccess-5")); assertTrue(shell.lookup("#adminAccess-5").isDisabled());
+            assertFalse(shell.lookup("#adminActivitylogs").isDisabled());
+            click("#mobileHome"); assertNull(shell.lookup("#mobileAdminConsole")); return null;
+        });
+    }
+
+    @Test void registrationSharesResponsiveBrandPanelWithLogin() throws Exception {
+        onFx(() -> {
+            shell = new MobileShell(new OnlineService()); new Scene(shell,390,844); layout(390,844);
+            assertNotNull(shell.lookup("#mobileBrandPanel")); click("#mobileRegister");
+            for (int width : new int[]{320,390,768,1200}) layout(width,844);
+            layout(1200,844); snapshot("registration-tablet.png");
+            Node panel = shell.lookup("#mobileBrandPanel");
+            Node input = shell.lookup("#mobileFullName");
+            assertTrue(panel.localToScene(panel.getBoundsInLocal()).getMaxX() < input.localToScene(input.getBoundsInLocal()).getMinX());
+            layout(390,844); snapshot("registration-phone.png");
+            assertTrue(panel.localToScene(panel.getBoundsInLocal()).getMaxY() < input.localToScene(input.getBoundsInLocal()).getMinY());
+            return null;
+        });
     }
 
     @Test void recoversPasswordWithCodeValidationAndReturnsToSignIn() throws Exception {
