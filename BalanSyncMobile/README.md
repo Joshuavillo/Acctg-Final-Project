@@ -84,18 +84,15 @@ See [Android build and phone testing](ANDROID-TESTING.md). The prepared workflow
 is `.github/workflows/mobile-android.yml`. It builds a test APK on Linux using
 Gluon, so WSL is not needed on the development PC.
 
-The previous Android build succeeded on December 3, 2026, on branch `codex/mobile-android`
-at commit `72698c4`, including password recovery. Download it from [build 4](https://github.com/Joshuavillo/Acctg-Final-Project/actions/runs/47071420686).
-The verified local copy is `dist/android-test-4/BalanSync-Android-test.apk`.
-It is an ARM64 test APK, signed with a debug key, with Android API 21 minimum and
-API 36 target. Signature, checksum, manifest, and ZIP alignment were checked on
-December 3. Installation and a cold launch of build 3 succeeded on a TECNO Camon 40 Pro 5G
-that day; its branded sign-in screen rendered and the process remained running.
-Build 4 was also installed and launched successfully after the owner authorized
-replacement. Sign-in, password recovery with a real email, shared records, and
-the remaining device checks are pending. iOS remains unbuilt.
+Android build 9 succeeded on December 14, 2026, on branch `codex/mobile-android`
+at commit `878cee4`. Download it from [build 9](https://github.com/Joshuavillo/Acctg-Final-Project/actions/runs/49267847047).
+The verified local copy is `dist/android-test-9/BalanSync-Android-test.apk`.
+It is an ARM64 test APK, debug-signed, with Android API 21 minimum and API 36
+target. Its signature, checksum, ZIP alignment, and packaged encrypted SQLite
+library were verified. The current build has not yet been device-tested; the
+December 3 launch checks were on build 3 and build 4. iOS remains unbuilt.
 
-APK SHA-256: `4ee2b5a251b8fae41c58d7bd8809bec8044755b8c2c268e5a78d59790c918788`.
+APK SHA-256: `3dfe327559c0d594021c09c60df655305935bfb31de4b554bca4812a522f0768`.
 
 ## Verification
 
@@ -103,10 +100,10 @@ APK SHA-256: `4ee2b5a251b8fae41c58d7bd8809bec8044755b8c2c268e5a78d59790c918788`.
 mvn -f BalanSyncMobile/pom.xml verify
 ```
 
-The December 14 update requires a new APK; build 4 does not contain these changes.
-The Android workflow packages the ARM64 encrypted SQLite native library and
-uses Gluon Attach for private storage. Desktop preview tests do not validate
-the native library on an Android device.
+Build 9 includes the December 14 update. The Android workflow packages the
+ARM64 encrypted SQLite native library and uses Gluon Attach for private storage.
+Desktop preview tests do not validate native library loading on a physical
+Android device; that check remains pending.
 
 Tests cover API authentication and payloads, exact decimal currency, stale login
 responses, session expiry, redirects, failed writes, demo isolation, registration,
