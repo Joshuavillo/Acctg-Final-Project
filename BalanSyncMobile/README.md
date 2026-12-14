@@ -87,15 +87,15 @@ See [Android build and phone testing](ANDROID-TESTING.md). The prepared workflow
 is `.github/workflows/mobile-android.yml`. It builds a test APK on Linux using
 Gluon, so WSL is not needed on the development PC.
 
-Android build 9 succeeded on December 14, 2026, on branch `codex/mobile-android`
-at commit `878cee4`. Download it from [build 9](https://github.com/Joshuavillo/Acctg-Final-Project/actions/runs/49267847047).
-The verified local copy is `dist/android-test-9/BalanSync-Android-test.apk`.
+Android build 10 succeeded on December 14, 2026, on branch `codex/mobile-android`
+at commit `5e26c59`. Download it from [build 10](https://github.com/Joshuavillo/Acctg-Final-Project/actions/runs/49285681096).
+The verified local copy is `dist/android-test-10/BalanSync Mobile Preview.apk`.
 It is an ARM64 test APK, debug-signed, with Android API 21 minimum and API 36
 target. Its signature, checksum, ZIP alignment, and packaged encrypted SQLite
-library were verified. The current build has not yet been device-tested; the
-December 3 launch checks were on build 3 and build 4. iOS remains unbuilt.
+library were verified. Build 10 has not yet been device-tested; the December 3
+launch checks were on build 3 and build 4. iOS remains unbuilt.
 
-APK SHA-256: `3dfe327559c0d594021c09c60df655305935bfb31de4b554bca4812a522f0768`.
+APK SHA-256: `4ae1a90263b2f1b0b6893a2152da67bf302d0b4922319dbbd15f984a69fe7974`.
 
 ## Verification
 
@@ -103,7 +103,7 @@ APK SHA-256: `3dfe327559c0d594021c09c60df655305935bfb31de4b554bca4812a522f0768`.
 mvn -f BalanSyncMobile/pom.xml verify
 ```
 
-Build 9 includes the December 14 update. The Android workflow packages the
+Build 10 includes the December 14 update. The Android workflow packages the
 ARM64 encrypted SQLite native library and uses Gluon Attach for private storage.
 Desktop preview tests do not validate native library loading on a physical
 Android device; that check remains pending.

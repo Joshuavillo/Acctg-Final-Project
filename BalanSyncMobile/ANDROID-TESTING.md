@@ -8,8 +8,9 @@ actual online records. Use a disposable test account first.
 ## Current status
 
 The December 14 source update adds encrypted SQLite offline books, manual Sync,
-offline sign-in, the protected admin console, localized admin loading, and shared
-Login/Create Account leaf branding. Android test build 9 includes these changes
+offline sign-in, the protected admin console, localized admin loading, shared
+Login/Create Account leaf branding, and refreshed mobile navigation, account,
+settings, and admin-console screens. Android test build 10 includes these changes
 and passed native compilation and packaging. The new SQLite library was verified
 inside the APK. Current device checks below remain pending.
 
@@ -38,16 +39,14 @@ Do not uninstall an older build with pending local changes. Export/back up or sy
 them first. A different debug signing certificate may prevent an in-place update.
 
 Native Android compilation and packaging succeeded in
-[build 9](https://github.com/Joshuavillo/Acctg-Final-Project/actions/runs/49267847047)
-on December 14, 2026, at commit `878cee4`. All 15 tests passed on Windows and
+[build 10](https://github.com/Joshuavillo/Acctg-Final-Project/actions/runs/49285681096)
+on December 14, 2026, at commit `5e26c59`. All 25 tests passed on Windows and
 Linux. The APK passed signature, checksum, ZIP alignment, and encrypted SQLite
 ARM64 library verification. It targets ARM64, minimum API 21, target API 36,
 and retains the BalanSync branding and HTTPS configuration.
 
-Local installer: `dist/android-test-9/BalanSync-Android-test.apk` (about 34.1 MiB).
-The GitHub artifact retains the original filename `BalanSync Mobile Preview.apk`;
-renaming it locally did not change its contents or signature.
-SHA-256: `3dfe327559c0d594021c09c60df655305935bfb31de4b554bca4812a522f0768`.
+Local installer: `dist/android-test-10/BalanSync Mobile Preview.apk` (about 34.1 MiB).
+SHA-256: `4ae1a90263b2f1b0b6893a2152da67bf302d0b4922319dbbd15f984a69fe7974`.
 
 On December 3, 2026, build 3 installed successfully over USB on a TECNO Camon 40
 Pro 5G (TECNO_CM7). A cold launch completed successfully, the process remained
@@ -61,7 +60,7 @@ saved online records remain. Get the phone owner's permission before uninstallin
 With the owner's authorization, build 4 was installed on the same TECNO on
 December 3. Its cold launch succeeded and the inspected app startup logs showed
 no crash. Recovery-screen interaction and real email delivery remain unverified.
-Build 9 has not been installed on a device yet; repeat device checks before
+Build 10 has not been installed on a device yet; repeat device checks before
 relying on the new offline SQLite features.
 A desktop JAR is not an APK and cannot be installed on a phone.
 
