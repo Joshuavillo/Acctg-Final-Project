@@ -128,7 +128,8 @@ mvn -B -ntp -f BalanSyncMobile/pom.xml -Pandroid gluonfx:package
 The first packaging pass generates Gluon's activity/manifest structure. The
 helper preserves that structure, adds the supplied logo, disables cleartext
 connections and backups, ensures internet permission, and stages the encrypted
-SQLite ARM64 library in Gluon's Android source overrides. The second pass uses
+SQLite ARM64 library in Gluon's Android source overrides, and configures the
+generated Gradle project to include it as a native library. The second pass uses
 these overrides. Generated overrides live under `BalanSyncMobile/src/android/`
 and are ignored by Git; never put signing secrets there. The helper refuses to
 replace an existing manifest that it did not generate.
