@@ -217,17 +217,25 @@ public final class MobileShell extends BorderPane {
     }
 
     private void showNavigation(String selectedId) {
-        Button home = button("Home", "mobileHome", "nav-button");
-        Button journal = button("Journal", "mobileJournal", "nav-button");
+        Button home = navigationButton("Home", "mobileHome",
+                "M3 10 L12 3 L21 10 M5 9 V21 H10 V15 H14 V21 H19 V9");
+        Button journal = navigationButton("Journal", "mobileJournal",
+                "M5 3 H19 V21 H5 Z M8 7 H16 M8 11 H16 M8 15 H15");
         home.setOnAction(event -> showHome()); journal.setOnAction(event -> showJournal());
         HBox nav = new HBox(8, home, journal); nav.setId("mobileNavigation"); nav.getStyleClass().add("navigation");
         if (!service.isDemo()) {
-            Button accounts = button("Books", "mobileAccounts", "nav-button"); accounts.setOnAction(e -> showAccounts());
-            Button reports = button("Reports", "mobileReports", "nav-button"); reports.setOnAction(e -> showReports());
+            Button accounts = navigationButton("Books", "mobileAccounts",
+                    "M4 5 Q4 4 5 4 H10 Q12 4 12 6 V20 Q10 18 5 18 Q4 18 4 19 Z M20 5 Q20 4 19 4 H14 Q12 4 12 6 V20 Q14 18 19 18 Q20 18 20 19 Z");
+            Button reports = navigationButton("Reports", "mobileReports",
+                    "M4 20 H20 M7 17 V12 M12 17 V5 M17 17 V9");
+            accounts.setOnAction(e -> showAccounts()); reports.setOnAction(e -> showReports());
             nav.getChildren().addAll(accounts, reports);
         }
-        Button account = button("Account", "mobileAccount", "nav-button"); account.setOnAction(e -> showAccount());
-        Button settings = button("Settings", "mobileSettings", "nav-button"); settings.setOnAction(e -> showSettings());
+        Button account = navigationButton("Account", "mobileAccount",
+                "M12 12 A4 4 0 1 0 12 4 A4 4 0 0 0 12 12 M4 21 C4 17 7 15 12 15 C17 15 20 17 20 21");
+        Button settings = navigationButton("Settings", "mobileSettings",
+                "M12 8 A4 4 0 1 0 12 16 A4 4 0 1 0 12 8 M12 2 V4 M12 20 V22 M4.93 4.93 L6.34 6.34 M17.66 17.66 L19.07 19.07 M2 12 H4 M20 12 H22 M4.93 19.07 L6.34 17.66 M17.66 6.34 L19.07 4.93");
+        account.setOnAction(e -> showAccount()); settings.setOnAction(e -> showSettings());
         nav.getChildren().addAll(account, settings);
         for (Node node : nav.getChildren()) { Button tab = (Button) node; tab.setMinWidth(0); tab.setPrefWidth(1); HBox.setHgrow(tab, Priority.ALWAYS); }
         if (selectedId != null) {
@@ -301,8 +309,20 @@ public final class MobileShell extends BorderPane {
         VBox wrapper = new VBox(content); wrapper.setMinWidth(0); wrapper.setAlignment(Pos.TOP_CENTER);
         wrapper.getStyleClass().add("screen-content");
         ScrollPane scroll = new ScrollPane(wrapper); scroll.setId("mobileScroll"); scroll.setFitToWidth(true);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER); scroll.setMinWidth(0);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER); scroll.setMinWidth(0);
         setCenter(scroll);
+    }
+
+    private static Button navigationButton(String title, String id, String path) {
+        Button button = button(title, id, "nav-button");
+        javafx.scene.shape.SVGPath icon = new javafx.scene.shape.SVGPath();
+        icon.setContent(path); icon.getStyleClass().add("nav-icon");
+        StackPane graphic = new StackPane(icon);
+        graphic.setMinSize(22, 22); graphic.setPrefSize(22, 22); graphic.setMaxSize(22, 22);
+        button.setGraphic(graphic); button.setContentDisplay(ContentDisplay.TOP);
+        button.setGraphicTextGap(3); button.setAccessibleText(title);
+        return button;
     }
 
     private void showRegister() {

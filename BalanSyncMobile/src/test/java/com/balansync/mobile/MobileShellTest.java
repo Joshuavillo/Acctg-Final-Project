@@ -189,15 +189,22 @@ class MobileShellTest {
             assertEquals("Online", ((Label)shell.lookup("#mobileSyncStatus")).getText());
             assertEquals(javafx.scene.paint.Color.WHITE,
                     ((javafx.scene.layout.BackgroundFill)((Button)shell.lookup("#adminOverview")).getBackground().getFills().get(0)).getFill());
+            assertNotNull(shell.lookup(".admin-intro-accent"));
+            Button homeTab = (Button)shell.lookup("#mobileHome");
+            assertNotNull(homeTab.getGraphic());
+            javafx.scene.shape.SVGPath homeIcon = (javafx.scene.shape.SVGPath)homeTab.getGraphic().lookup(".nav-icon");
+            assertEquals(javafx.scene.paint.Color.web("#E3F4EC"), homeIcon.getStroke());
+            assertEquals(ScrollPane.ScrollBarPolicy.NEVER, ((ScrollPane)shell.lookup("#mobileScroll")).getVbarPolicy());
             layout(320, 844);
             for (Node tab : ((HBox)shell.lookup(".admin-navigation")).getChildren())
                 assertTrue(tab.getBoundsInParent().getWidth() >= 40, "Admin tabs must fit the single-row navigation.");
-            pending.get(0).complete(LocalBookStore.JSON.readTree("{\"users\":7,\"sessions\":2,\"recentEvents\":[]}")); return null;
+            pending.get(0).complete(LocalBookStore.JSON.readTree("{\"users\":6,\"sessions\":5,\"newUsers7d\":1,\"suspended\":0,\"admins\":1,\"entries\":7,\"recentEvents\":[{\"action\":\"Sign in\",\"outcome\":\"Success\",\"actor\":\"admin\",\"target\":\"workspace\",\"occurredAt\":\"21:17\",\"detail\":\"Administrator signed in\"}]}")); return null;
         });
         final Node[] firstRow = new Node[1];
         onFx(() -> {
             for (int width : new int[]{320,390,768,1200}) layout(width,844);
             layout(390,844); snapshot("admin-overview-phone.png");
+            assertEquals("Recent activity", ((Label)shell.lookup("#adminRecentActivity")).getText());
             firstRow[0] = ((VBox)shell.lookup("#adminDataRows")).getChildren().get(0);
             click("#adminRefresh");
             assertSame(firstRow[0],((VBox)shell.lookup("#adminDataRows")).getChildren().get(0));
@@ -236,6 +243,8 @@ class MobileShellTest {
             assertTrue(shell.lookup("#mobileAccount").getStyleClass().contains("nav-selected"));
             assertEquals(javafx.scene.paint.Color.WHITE,
                     ((javafx.scene.layout.BackgroundFill)((Button)shell.lookup("#mobileAccount")).getBackground().getFills().get(0)).getFill());
+            assertEquals(javafx.scene.paint.Color.web("#123D2D"),
+                    ((javafx.scene.shape.SVGPath)((Button)shell.lookup("#mobileAccount")).getGraphic().lookup(".nav-icon")).getStroke());
             layout(390, 844); snapshot("account-phone.png");
             VBox accountContent = (VBox)((VBox)((ScrollPane)shell.lookup("#mobileScroll")).getContent())
                     .getChildren().get(0);

@@ -11,13 +11,14 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.scene.shape.SVGPath;
 
 /** Persistent admin navigation; only data cards enter a loading state. No offline admin cache. */
 final class MobileAdminPane extends VBox {
     private final BookService service;
     private final Consumer<Throwable> denied;
     private final Consumer<Boolean> mutationLock;
-    private final VBox section = new VBox(14);
+    private final VBox section = new VBox(8);
     private final HBox navigation = new HBox(4);
     private int generation;
     private boolean active = true, mutating;
@@ -43,9 +44,14 @@ final class MobileAdminPane extends VBox {
             HBox.setHgrow(tab, Priority.ALWAYS);
             tab.setOnAction(e -> show(name)); navigation.getChildren().add(tab);
         }
-        VBox intro = new VBox(5, text("ADMIN CONSOLE", "admin-kicker"),
+        Region accent = new Region();
+        accent.getStyleClass().add("admin-intro-accent");
+        accent.setMinSize(3, 54); accent.setPrefSize(3, 54); accent.setMaxSize(3, 54);
+        VBox introText = new VBox(5, text("ADMIN CONSOLE", "admin-kicker"),
                 text("Manage your workspace", "page-title"),
                 text("Review access, activity, and service health.", "muted"));
+        HBox intro = new HBox(14, accent, introText);
+        intro.setAlignment(Pos.CENTER_LEFT); HBox.setHgrow(introText, Priority.ALWAYS);
         intro.getStyleClass().add("admin-intro");
         getChildren().addAll(intro, navigation, section); show("Overview");
     }
@@ -64,11 +70,11 @@ final class MobileAdminPane extends VBox {
     private final class DataArea extends VBox {
         final ProgressIndicator progress = new ProgressIndicator();
         final Label status = text("", "small");
-        final VBox rows = new VBox(10);
+        final VBox rows = new VBox(8);
         int request;
         boolean busy, fresh;
         DataArea(String title) {
-            super(10); setMinWidth(0); getStyleClass().add("card");
+            super(8); setMinWidth(0); getStyleClass().addAll("card", "admin-data-area");
             progress.setPrefSize(18,18); progress.setMinSize(18,18); progress.setMaxSize(18,18);
             progress.setVisible(false);
             HBox rail = new HBox(8, progress, status); rail.setAlignment(Pos.CENTER_LEFT);
@@ -106,16 +112,27 @@ final class MobileAdminPane extends VBox {
                         value("Server time", data.path("serverTime").asText()), value("Acknowledged sync operations", data.path("syncReceipts").asText()),
                         value("Failed activity in 24 hours", data.path("failures24h").asText()));
             } else {
-                GridPane grid = new GridPane(); grid.setHgap(10); grid.setVgap(10);
+                GridPane grid = new GridPane(); grid.setHgap(8); grid.setVgap(8);
                 String[] keys = {"users", "sessions", "newUsers7d", "suspended", "admins", "entries"};
                 String[] names = {"Total users", "Active sessions", "New users this week", "Suspended users", "Administrators", "Journal entries"};
                 for (int i = 0; i < keys.length; i++) grid.add(value(names[i], data.path(keys[i]).asText()), i % 2, i / 2);
                 for (int i = 0; i < 2; i++) { ColumnConstraints col = new ColumnConstraints(); col.setPercentWidth(50); col.setMinWidth(0); grid.getColumnConstraints().add(col); }
-                area.rows.getChildren().addAll(grid, text("Recent activity", "section-title"));
+                Label recentActivity = text("Recent activity", "section-title");
+                recentActivity.setId("adminRecentActivity");
+                area.rows.getChildren().addAll(grid, recentActivity);
                 for (JsonNode event : data.path("recentEvents")) area.rows.getChildren().add(event(event));
                 if (data.path("recentEvents").isEmpty()) area.rows.getChildren().add(text("No activity recorded yet.", "muted"));
             }
         }, () -> refresh.setDisable(area.busy));
+        if (!system) {
+            SVGPath icon = new SVGPath();
+            icon.setContent("M20 11 A8 8 0 0 0 6 5 L4 7 M4 3 V7 H8 M4 13 A8 8 0 0 0 18 19 L20 17 M20 21 V17 H16");
+            icon.getStyleClass().add("admin-refresh-icon");
+            StackPane graphic = new StackPane(icon);
+            graphic.setMinSize(20, 20); graphic.setPrefSize(20, 20); graphic.setMaxSize(20, 20);
+            refresh.setGraphic(graphic); refresh.setGraphicTextGap(8);
+            refresh.getStyleClass().add("admin-refresh");
+        }
         refresh.setOnAction(e -> load.run()); section.getChildren().addAll(refresh, area); load.run();
     }
     private void paged(boolean users) {
